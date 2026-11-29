@@ -175,13 +175,12 @@
     { kind: 'same-origin', label: 'fetch zelfde origin (manifest)' },
     { kind: 'env', label: 'Omgeving info' },
   ];
-  const DIAG_IMG_URL = IMG_PREFIX + '871/845/230/4653/front_nl.400.jpg';
 
   async function runDiag(kind, opts) {
     opts = opts || {};
     const q = String(opts.q || 'appelstroop').trim() || 'appelstroop';
     const f = opts.fetchImpl || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
-    const imgUrl = imgUrlAllowed(opts.imgUrl) ? opts.imgUrl : (imgUrlAllowed(DIAG_IMG_URL) ? DIAG_IMG_URL : null);
+    const imgUrl = imgUrlAllowed(opts.imgUrl) ? opts.imgUrl : null; // #91: alleen echte foto-URL's (product/zoekresultaat), geen test-URL
     try {
       if (kind === 'env') {
         const nav = typeof navigator !== 'undefined' ? navigator : null;
@@ -235,12 +234,12 @@
         });
       }
       if (kind === 'fetch-img') {
-        if (!imgUrl) return { ok: false, detail: 'geen geldige OFF-foto-URL' };
+        if (!imgUrl) return { ok: false, detail: 'geen OFF-foto-URL bekend — voer eerst een zoekopdracht uit of koppel een EAN' };
         const blob = await downloadImage(imgUrl, f, 400);
         return { ok: !!blob, status: blob ? 200 : null, detail: blob ? 'blob opgehaald (' + blob.size + ' bytes)' : 'geen blob (HTTP-fout)' };
       }
       if (kind === 'img-tag') {
-        if (!imgUrl) return { ok: false, detail: 'geen geldige OFF-foto-URL' };
+        if (!imgUrl) return { ok: false, detail: 'geen OFF-foto-URL bekend — voer eerst een zoekopdracht uit of koppel een EAN' };
         if (typeof Image === 'undefined') return { ok: false, detail: 'Image niet beschikbaar in deze omgeving' };
         return await new Promise((resolve) => {
           const im = new Image();
@@ -263,7 +262,7 @@
   }
 
   return {
-    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES, DIAG_IMG_URL,
+    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES,
     cleanEan, isEan, isRestrictedEan8,
     productUrl, searchUrl, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
     num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse,
