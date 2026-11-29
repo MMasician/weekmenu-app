@@ -152,42 +152,43 @@ const baseSeed = () => ({
     h.indexOf("Zalm") < h.indexOf("Kroepoek") &&
     h.indexOf("Kroepoek") < h.indexOf("Kaas") &&
     h.indexOf("Kaas") < h.indexOf("Kauwgom"));
-  check("voorraadtekort Kaas met (2 van 2) in dezelfde platte lijst", h.indexOf("Kaas") !== -1 && h.indexOf("(2 van 2)") !== -1);
+  check("#82: voorraadtekort Kaas in dezelfde platte lijst, zonder '(2 van 2)'-note", h.indexOf("2 Kaasen") !== -1 && h.indexOf("(2 van 2)") === -1);
   check("datumchip bij groente/zuivel-ingrediënten: precies 3 (2x Rivolitomaatjes + Melk), incl. datum van morgen bij Melk",
     (h.match(/datechip/g) || []).length === 3 && h.indexOf(`${dayShortOf(d1K)} ${fmtDay(d1K)}`) !== -1);
 
-  // ---------- 4. Afvinken, gerechtstatus, klaar-melding ----------
-  // harness- gotcha: handlers uit één render delen state; per vinkje her-renderen
+  // ---------- 4. #82: afvinken -> vinkjes blijven staan; pas na "Verwerk update" verwerkt (verdwenen + status) ----------
+  // harness- gotcha: handlers uit \u00e9\u00e9n render delen state; per vinkje her-renderen
   for (let i = 0; i < 60; i++) {
     const unchecked = t.checkboxes().filter((b) => !b.props.checked);
     if (!unchecked.length) break;
     unchecked[0].props.onChange({ target: { checked: true } });
   }
   h = t.html();
-  check("alle vinkjes gezet -> rijen doorgestreept", h.indexOf("line-through") !== -1 && t.checkboxes().every((b) => b.props.checked));
+  check("alle vinkjes gezet -> rijen doorgestreept EN blijven zichtbaar", h.indexOf("line-through") !== -1 && t.checkboxes().every((b) => b.props.checked) && h.indexOf("Kroepoek") !== -1);
   t.findTab("Weekmenu").props.onClick();
   h = t.html();
-  check("vandaag in scope + alles gecheckt: ✅ met title 'in huis' (en geen ❗)", h.indexOf("✅") !== -1 && h.indexOf("Alle ingrediënten van dit gerecht zijn in huis") !== -1 && h.indexOf("❗") === -1);
+  check("#82: alles gecheckt maar nog niet verwerkt -> g\u00e9\u00e9n \u2705/\u2757 in het weekmenu", h.indexOf("\u2705") === -1 && h.indexOf("\u2757") === -1);
   t.findTab("Boodschappen").props.onClick();
   t.setRowChecked("Melk", false); // uitverkocht
   t.btnByText("Verwerk update").props.onClick();
   h = t.html();
-  check("klaar-melding inline: ✅ 2 compleet · ❗ 1 mist nog (lijst blijft afvinkbaar)",
-    h.indexOf("✅ 2 gerechten compleet") !== -1 && h.indexOf("❗ 1 mist nog") !== -1 && h.indexOf("lijst blijft afvinkbaar") !== -1);
+  check("klaar-melding inline: \u2705 2 compleet \u00b7 \u2757 1 mist nog",
+    h.indexOf("\u2705 2 gerechten compleet") !== -1 && h.indexOf("\u2757 1 mist nog") !== -1);
+  check("#82: na Verwerk update zijn verwerkte rijen uit de lijst (Kroepoek weg), onverwerkte (Melk) blijven staan", h.indexOf("Kroepoek") === -1 && h.indexOf("Melk") !== -1);
   check("verwerk-knop is groen (emerald)", t.btnByText("Verwerk update").props.className.indexOf("bg-emerald-600") !== -1);
   t.findTab("Weekmenu").props.onClick();
+  h = t.html();
+  check("#82: na Verwerk update: vandaag \u2705 'in huis'", h.indexOf("\u2705") !== -1 && h.indexOf("Alle ingredi\u00ebnten van dit gerecht zijn in huis") !== -1);
   t.findBtn((n) => JSON.stringify(n.children || []).indexOf("Kies een datum") !== -1).props.onClick();
   t.findBtn((n) => JSON.stringify(n.children || []).indexOf("Volgende week") !== -1).props.onClick();
   h = t.html();
-  check("volgende week (morgen in scope, Melk mist): ❗ met title 'mist nog'", h.indexOf("❗") !== -1 && h.indexOf("mist nog") !== -1);
+  check("volgende week (morgen in scope, Melk niet verwerkt): \u2757 met title 'mist nog'", h.indexOf("\u2757") !== -1 && h.indexOf("mist nog") !== -1);
   t.findTab("Boodschappen").props.onClick();
   t.setRowChecked("Melk", true); // achteraf alsnog afvinken mag
   t.btnByText("Verwerk update").props.onClick();
   h = t.html();
-  check("achteraf afvinken werkt: melding live naar ✅ 3 compleet", h.indexOf("✅ 3 gerechten compleet") !== -1);
-  t.btnByText("Vinkjes wissen").props.onClick();
-  h = t.html();
-  check("'Vinkjes wissen' reset vinkjes én klaar-melding", h.indexOf("line-through") === -1 && h.indexOf("gerechten compleet") === -1);
+  check("#82: tweede Verwerk update (volgende supermarkt) -> melding \u2705 3 compleet en Melk nu ook uit de lijst", h.indexOf("\u2705 3 gerechten compleet") !== -1 && h.indexOf("Melk") === -1);
+  check("#82: geen 'Vinkjes wissen'-knop meer", !t.btnByText("Vinkjes wissen"));
 }
 
 // ---------- 5. Niets gecheckt -> geen statusicoon ----------
@@ -270,35 +271,62 @@ const baseSeed = () => ({
   check("#33: afvinken samengevoegde regel zet alle bronrijen -> badge (1/3) op het boodschappen-icoon (#41)", JSON.stringify(t.findTab("Boodschappen").children).indexOf("1/3") !== -1);
   t.findTab("Weekmenu").props.onClick();
   h = t.html();
-  check("#33: gerechtstatus werkt op de bronrijen: vandaag ❗ '1 van de 2 ingrediënten mist nog'", h.indexOf("1 van de 2") !== -1);
+  check("#82: afgevinkt maar niet verwerkt -> nog geen statusicoon", h.indexOf("❗") === -1);
+  t.findTab("Boodschappen").props.onClick();
+  t.btnByText("Verwerk update").props.onClick();
+  t.findTab("Weekmenu").props.onClick();
+  h = t.html();
+  check("#33/#82: na Verwerk update gerechtstatus op de bronrijen: vandaag ❗ '1 van de 2 ingrediënten mist nog'", h.indexOf("1 van de 2") !== -1);
 }
 
-// ---------- 9. #34: "Verwerk update" — have bijwerken + afgevinkte rijen verbergen (versie B) ----------
+// ---------- 9. #82: "Verwerk update" — vinkjes pas verwerkt bij de knop; verwerkt = uit lijst + have + done ----------
 {
   const t = make(baseSeed());
   t.findTab("Boodschappen").props.onClick();
+  let h = t.html();
+  const kaasRow = t.rowWithLabel("2 Kaasen");
+  let kaasBox = null;
+  t.walk(kaasRow, (n) => { if (!kaasBox && n && n.type === "input" && n.props.type === "checkbox") kaasBox = n; });
+  check("#82: tekort-rij '2 Kaasen' staat in de lijst, is NIET voorgevinkt en heeft geen '(2 van 2)'-tekst",
+    h.indexOf("2 Kaasen") !== -1 && !!kaasBox && kaasBox.props.checked === false && h.indexOf("(2 van 2)") === -1);
   t.setRowChecked("2 Kaasen", true);   // voorraadtekort-rij
   t.setRowChecked("Kroepoek", true); // ingrediënt-rij (product zit ook in voorraad)
-  let h = t.html();
-  check("#34: vóór Verwerk update blijven afgevinkte rijen zichtbaar (doorgehaald)", h.indexOf("line-through") !== -1 && h.indexOf("Kroepoek") !== -1);
+  h = t.html();
+  check("#82: vóór Verwerk update blijven afgevinkte rijen zichtbaar (doorgehaald)", h.indexOf("line-through") !== -1 && h.indexOf("Kroepoek") !== -1 && h.indexOf("2 Kaasen") !== -1);
   t.btnByText("Verwerk update").props.onClick();
   h = t.html();
-  check("#34: na Verwerk update: afgevinkte rij verborgen (Kroepoek weg) + chip '1 afgevinkt · toon ▾'",
-    h.indexOf("1 afgevinkt · toon") !== -1 && h.indexOf("Kroepoek") === -1);
-  check("#34: verwerkt tekort valt helemaal weg uit de lijst (Kaas have=want -> geen tekort meer)", h.indexOf("Kaas") === -1);
-  check("#34: melding over gerechtvolledigheid na Verwerk update", h.indexOf("mist nog") !== -1);
+  check("#82: na Verwerk update: verwerkte rijen uit de lijst (Kroepoek + Kaas weg), geen 'afgevinkt · toon'-chip, geen 'Vinkjes wissen'",
+    h.indexOf("Kroepoek") === -1 && h.indexOf("2 Kaasen") === -1 && h.indexOf("afgevinkt · toon") === -1 && !t.btnByText("Vinkjes wissen"));
+  check("#82: melding over gerechtvolledigheid na Verwerk update", h.indexOf("gerechten compleet") !== -1 || h.indexOf("mist nog") !== -1);
   const stockState = t.m.hooks.state.find((x) => Array.isArray(x) && x.length && x[0] && "have" in x[0] && "want" in x[0]);
   const kaas = stockState.find((s) => s.name === "Kaas");
   const kroepoek = stockState.find((s) => s.name === "Kroepoek");
-  check("#34: afgevinkt tekort -> have = want (Kaas 0 -> 2)", !!kaas && kaas.have === 2);
-  check("#34: afgevinkt ingrediënt met product in voorraad -> have += aantal (Kroepoek 1 -> 2)", !!kroepoek && kroepoek.have === 2);
-  t.chipBtn("1 afgevinkt · toon ▾").props.onClick();
-  h = t.html();
-  check("#34: chip 'toon' zet afgevinkte rijen terug (zichtbaar + doorgestreept)", h.indexOf("Kroepoek") !== -1 && h.indexOf("line-through") !== -1);
-  t.btnByText("Vinkjes wissen").props.onClick();
-  h = t.html();
-  check("#34: 'Vinkjes wissen' -> alle rijen zichtbaar, geen chip, geen melding",
-    h.indexOf("Kroepoek") !== -1 && h.indexOf("afgevinkt · toon") === -1 && h.indexOf("gerechten compleet") === -1 && h.indexOf("line-through") === -1);
+  check("#82: afgevinkt tekort -> have = want (Kaas 0 -> 2)", !!kaas && kaas.have === 2);
+  check("#82: afgevinkt ingrediënt met product in voorraad -> have += aantal (Kroepoek 1 -> 2)", !!kroepoek && kroepoek.have === 2);
+  const withStockKey = t.m.hooks.state.filter((x) => x && !Array.isArray(x) && typeof x === "object" && "stock-Kaas" in x);
+  check("#82: verwerkte sleutel in done (stock-Kaas=true)", withStockKey.some((x) => x["stock-Kaas"] === true));
+  check("#82: vinkje van verwerkt tekort gewist uit checked — een nieuwe tekort van Kaas verschijnt dus NIET voorgevinkt", withStockKey.some((x) => x["stock-Kaas"] === false));
+}
+
+// ---------- 10. #82: al gehaalde (done) ingrediënten binnen het bereik tonen niet; dagen vóór vandaag sowieso niet ----------
+{
+  const seed = baseSeed();
+  seed.done = {};
+  for (let i = 0; i < 6; i++) seed.done[`${d1K}-r29-${i}`] = true; // alsof alle r29-ingrediënten (morgen) al zijn gehaald
+  const t = make(seed);
+  t.findTab("Boodschappen").props.onClick();
+  const h = t.html();
+  check("#82: morgen (d1K) in scope, maar alle r29-ingrediënten al gehaald -> niet op de lijst (geen volkoren pasta/tagliatellesaus/groentemix)",
+    h.indexOf("volkoren pasta") === -1 && h.indexOf("Tagliatellesaus") === -1 && h.indexOf("groentemix") === -1);
+  check("#82: vandaag (r25) en d2K (r44) staan nog wel op de lijst", h.indexOf("Rode curry") !== -1 && h.indexOf("(Vega-)gehakt") !== -1);
+
+  // dagen vóór vandaag zitten sowieso niet in de scope
+  const seed2 = baseSeed();
+  seed2.menuByDate[dateKey(addDays(today, -1))] = { id: "r30", locked: true }; // gisteren: Zalm tandoori (Krieltjes)
+  const t2 = make(seed2);
+  t2.findTab("Boodschappen").props.onClick();
+  const h2 = t2.html();
+  check("#82: dag vóór vandaag (gisteren, gelocked) toont geen ingrediënten (geen Krieltjes), vandaag wel", h2.indexOf("Krieltjes") === -1 && h2.indexOf("Rode curry") !== -1);
 }
 
 // ---------- 10. #43: gerecht zonder ingrediënten -> 1 regel "Ingrediënten voor x" (versie A) ----------
@@ -326,7 +354,12 @@ const baseSeed = () => ({
   t.setRowChecked("Ingrediënten voor Pasta pesto", true);
   t.findTab("Weekmenu").props.onClick();
   h = t.html();
-  check("#43: na afvinken toont de dag ✅ 'in huis' (versie A)", h.indexOf("✅") !== -1 && h.indexOf("Alle ingrediënten van dit gerecht zijn in huis") !== -1);
+  check("#43/#82: afgevinkt maar niet verwerkt -> nog geen ✅", h.indexOf("✅") === -1);
+  t.findTab("Boodschappen").props.onClick();
+  t.btnByText("Verwerk update").props.onClick();
+  t.findTab("Weekmenu").props.onClick();
+  h = t.html();
+  check("#43/#82: na Verwerk update toont de dag ✅ 'in huis'", h.indexOf("✅") !== -1 && h.indexOf("Alle ingrediënten van dit gerecht zijn in huis") !== -1);
 }
 
 

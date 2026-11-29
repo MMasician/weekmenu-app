@@ -131,12 +131,13 @@ export function mergeShareBundle(local, bundle) {
     else { out.settings = ls; keepC("settings", { kept: 1 }); }
     const lct = local.checkedAt || 0;
     const bct = typeof b.checkedAt === "number" ? b.checkedAt : 0;
-    if (b.checked && bct > lct) { out.checked = b.checked; out.checkedAt = bct; }
-    else { out.checked = local.checked || {}; out.checkedAt = lct; }
+    if (b.checked && bct > lct) { out.checked = b.checked; out.checkedAt = bct; out.done = b.done || {}; }
+    else { out.checked = local.checked || {}; out.checkedAt = lct; out.done = local.done || {}; }
     Object.entries(bDel).forEach(([k, t]) => { if (!(k in out.deleted) || out.deleted[k] < t) out.deleted[k] = t; });
   } else {
     out.settings = local.settings || {};
     out.checked = local.checked || {};
+    out.done = local.done || {};
     out.checkedAt = local.checkedAt || 0;
   }
   return { next: out, rapport: { counts, conflicts } };
