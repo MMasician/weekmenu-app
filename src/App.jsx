@@ -64,7 +64,7 @@ export default function App() {
         {pnToast && (
           <div style={{ position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" }}>
             <span>{pnToast.msg}</span>
-            {pnToast.canUndo && <button onClick={undoMerge} style={{ color: "#fbbf24" }} title={t("Wijziging terugdraaien")}>⟲ Ongedaan maken</button>}
+            {pnToast.canUndo && <button onClick={undoMerge} style={{ color: "#fbbf24" }} title={t("Wijziging terugdraaien")}>⟲</button>}
             <button onClick={() => setPnToast(null)} style={{ color: "#d6d3d1" }} title={t("Melding sluiten (wijziging blijft)")}>✕</button>
           </div>
         )}

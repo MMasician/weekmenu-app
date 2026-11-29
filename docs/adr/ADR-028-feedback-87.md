@@ -1,0 +1,19 @@
+# ADR-028 — Feedback-rondje na #86 (issue #87)
+
+- **Status:** geaccepteerd (owner-feedback in issue #87)
+- **Context:** na het mergen van #86 (feedback #84) testte de eigenaar de app opnieuw: de toast-symbolen renderen nu goed, maar de tekst "Ongedaan maken" is overbodig; in de merge-sheet verschijnen nog letterlijke `\u2715`/`\u00d7`-teksten; en op de telefoon (GitHub Pages) faalt de OFF-zoekopdracht op productnaam consequent met "Failed to fetch", terwijl OFF-foto's via `<img>` soms wel laden.
+
+## Besluiten
+1. **Toast-undo symbool-only (#87).** De undo-knop in de toast (`src/App.jsx`) toont alleen nog het symbool ⟲ (title "Wijziging terugdraaien"); de tekst "Ongedaan maken" is uit de knop én uit de i18n-sleutels (en/fr/de) verwijderd. ✕ sluit de melding zonder undo (ongewijzigd).
+2. **Geen letterlijke `\uXXXX` meer in JSX-tekst (#87).** De mini-bundler decodeert geen escapes in JSX-tekstchildren, waardoor `\u2715`/`\u00d7` als platte tekst erschienen. Alle resterende letterlijke escapes in `src/**/*.jsx` (o.a. de sluitknop ✕ en de gebruiksteller × in de merge-sheet, `src/ui/settingsTab.jsx`) zijn vervangen door echte tekens; geverifieerd: geen `\u` meer in .jsx-bestanden.
+3. **OFF-fetch zonder User-Agent-header (#87).** `fetchJson` en `downloadImage` (`src/openFoodFacts.js`) sturen geen `User-Agent`-header meer: browsers verbieden of strippen die via `fetch` (forbidden header), en een niet-safelisted header kan een CORS-preflight triggeren die faalt met "Failed to fetch" — precies het symptoom op de telefoon. De request blijft een CORS-"simple request" (alleen safelisted `Accept: application/json`) met `mode: 'cors'` en `cache: 'no-store'`. `USER_AGENT` blijft geëxporteerd als constante (documentatie), maar wordt niet meer verstuurd. Foto's laden via `<img src>` (geen CORS nodig), wat verklaart waarom die soms wel werkten.
+4. **Expliciete status-fouten (#87).** HTTP 429 → `throw 'rate-limit'`; ander `!ok` → `HTTP {status}`; geen response → `geen response`. In `offErrMsg` (`src/state/store.js`) wordt 429 alszodanig gemeld: "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw."
+5. **Duidelijkere "Failed to fetch"-melding (#87).** Deze browser-netwerkfout betekent offline, CORS-geblokkeerd of domein-geblokkeerd: de melding zegt nu expliciet dat OFF alleen online bereikbaar is, dat de browser de cross-origin aanroep moet toestaan, en dat `file://` niet werkt (gebruik een lokale webserver of GitHub Pages/HTTPS). De knop "Probeer opnieuw" en de hint dat OFF alleen online is (#84) blijven.
+
+## Gevolgen
+- `src/App.jsx` (toast ⟲ symbool-only), `src/ui/settingsTab.jsx` (echte ✕/×), `src/openFoodFacts.js` (geen UA-header, `mode: 'cors'`, 429/`!ok`/null-afhandeling in fetchJson + downloadImage), `src/state/store.js` (`offErrMsg`: rate-limit-branch + CORS-woording voor "Failed to fetch").
+- i18n nl/en/fr/de: sleutel "⟲ Ongedaan maken" en de oude netwerkfout-sleutel verwijderd; nieuwe sleutels voor de rate-limit- en CORS-netwerkfoutmeldingen toegevoegd.
+- Tests: `test-product-normalisatie.cjs` (undo-knop via title, symbool-only toast, merge-sheet toont echte ✕/× en geen letterlijke escapes), `test-open-food-facts.cjs` (fetchJson/downloadImage zonder User-Agent + met `mode: 'cors'`; 429 → `rate-limit`, 500 → `HTTP 500`, null → `geen response`; UI: 429- en "Failed to fetch"-meldingen in de sheet incl. "Probeer opnieuw").
+- SPECS.md bijgewerkt (toast ⟲, OFF fetch-zonder-UA + fouttypen, foutafhandeling #84/#87); ADR-028.
+- Cache-bump: `CACHE_VERSION` → `weekmenu-app-v31`, `?v=31` in `index.html` (8 refs).
+- Bekende beperking: als de OFF-API op de telefoon nog steeds "Failed to fetch" geeft ná deze fix, blokkeert de browser/het netwerk de cross-origin call alsnog (CORS-headers op de OFF-responses of domein-block) — de nieuwe melding zegt dat expliciet.

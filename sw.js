@@ -1,6 +1,6 @@
 /* Service worker: cache-first app shell zodat de geinstalleerde app volledig offline werkt.
    Bij een nieuwe release CACHE_VERSION ophogen. */
-const CACHE_VERSION = "weekmenu-app-v30"; // #48-fix: cross-origin API-calls (Open Food Facts) niet meer uit de app-shell-cache bedienen
+const CACHE_VERSION = "weekmenu-app-v31"; // #48-fix: cross-origin API-calls (Open Food Facts) niet meer uit de app-shell-cache bedienen; #87: OFF-fetch zonder User-Agent-header + expliciete 429/CORS-meldingen
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const APP_SHELL = [
   "./",

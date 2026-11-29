@@ -222,6 +222,7 @@ const SEED_MERGE = {
   mergeChip.props.onClick();
   h = t.html();
   check("#80 UI: merge-sheet open ('Producten samenvoegen')", h.indexOf("Producten samenvoegen") !== -1);
+  check("#87 UI: merge-sheet toont echte ✕-sluitknop en ×-gebruiksteller (geen letterlijke escape in output)", h.indexOf("✕") !== -1 && h.indexOf("×") !== -1 && h.indexOf("\\u2715") === -1 && h.indexOf("\\u00d7") === -1);
   const radios = t.findAll((n) => n.type === "input" && n.props.type === "radio" && n.props.name === "kanjer");
   check("#80 UI: 2 kanjer-radio's, kanjer = 'Paprika' (minste woorden)", radios.length === 2 && radios.some((r) => r.props.checked && true) && t.productsState().find((p) => p.id === "p-paprika"));
   const kanjerChecked = radios.filter((r) => r.props.checked).length;
@@ -242,14 +243,14 @@ const SEED_MERGE = {
   check("#80 UI: voorraad-koppeling mee naar kanjer (geen vrije tekst)", st.length === 1 && st[0].pid === "p-paprika");
   h = t.html();
   check("#80 UI: merge-sheet dicht + toast 'Samengevoegd naar'", h.indexOf("Producten samenvoegen") === -1 && h.indexOf("Samengevoegd naar") !== -1);
-  const undoBtn = t.btnByText("Ongedaan maken");
-  check("#80 UI: toast heeft 'Ongedaan maken'-knop", !!undoBtn);
+  const undoBtn = t.btnByTitle("Wijziging terugdraaien");
+  check("#87 UI: toast undo-knop is symbool-only ⟲ (title 'Wijziging terugdraaien', géén tekst 'Ongedaan maken')", !!undoBtn && JSON.stringify(undoBtn.children || []).indexOf("⟲") !== -1 && t.html().indexOf("Ongedaan maken") === -1);
   undoBtn.props.onClick();
   check("#80 UI: undo herstelt 3 producten", t.productsState().length === 3);
   const r2 = t.recipesState().find((x) => x.id === "r-pasta");
   check("#80 UI: undo herstelt pid p-rode en wist de merge-tags", r2.ingredients[0].pid === "p-rode" && (r2.ingredients[0].tags || []).length === 0);
   check("#80 UI: undo herstelt voorraad-koppeling p-rode", t.stockState()[0].pid === "p-rode");
-  check("#80 UI: toast weg na undo", t.html().indexOf("Ongedaan maken") === -1);
+  check("#80 UI: toast weg na undo (geen ⟲-knop meer)", t.html().indexOf("Wijziging terugdraaien") === -1 && t.html().indexOf("⟲") === -1);
 }
 
 // ---------- App-UI 2: split via product-kaart (OF, naam aanpasbaar) + undo ----------
@@ -292,7 +293,8 @@ const SEED_MERGE = {
   check("#80 UI: 1 or-tag 'bulgur of rijst' op het ingrediënt", r.ingredients[0].tags.length === 1 && r.ingredients[0].tags[0] === "bulgur of rijst");
   h = t.html();
   check("#80 UI: toast 'Gesplitst in 2 producten'", h.indexOf("Gesplitst in 2 producten") !== -1);
-  const undoBtn = t.btnByText("Ongedaan maken");
+  const undoBtn = t.btnByTitle("Wijziging terugdraaien");
+  check("#87 UI: split-toast undo-knop gevonden via title (symbool-only)", !!undoBtn);
   undoBtn.props.onClick();
   check("#80 UI: undo herstelt origineel product + koppeling", t.productsState().some((p) => p.name === "Bulgur/rijst") && t.recipesState().find((x) => x.id === "r-pilav").ingredients[0].pid === "p-mix");
 }
@@ -354,12 +356,12 @@ const SEED_MERGE = {
   const confirm = t.findBtn((n) => String(n.props.className || "").indexOf("btn-primary") !== -1 && JSON.stringify(n.children || []).indexOf("Samenvoegen") !== -1 && JSON.stringify(n.children || []).indexOf("…") === -1);
   confirm.props.onClick();
   let h = t.html();
-  check("#84 UI: toast toont echt ⟲-symbool (geen letterlijke \\u27f2) bij 'Ongedaan maken'", h.indexOf("⟲ Ongedaan maken") !== -1 && h.indexOf("\\u27f2") === -1);
+  check("#87 UI: toast toont alléén het echte ⟲-symbool — geen tekst 'Ongedaan maken', geen letterlijke escape", h.indexOf("⟲") !== -1 && h.indexOf("Ongedaan maken") === -1 && h.indexOf("\\u27f2") === -1);
   const closeBtn = t.btnByTitle("Melding sluiten (wijziging blijft)");
   check("#84 UI: toast heeft ✕-sluitknop (title 'Melding sluiten (wijziging blijft)')", !!closeBtn && JSON.stringify(closeBtn.children || []).indexOf("✕") !== -1);
   closeBtn.props.onClick();
   h = t.html();
-  check("#84 UI: ✕ sluit de melding ZONDER undo — merge blijft staan", h.indexOf("Ongedaan maken") === -1 && t.productsState().length === 2 && t.recipesState().find((x) => x.id === "r-pasta").ingredients[0].pid === "p-paprika");
+  check("#84/#87 UI: ✕ sluit de melding ZONDER undo — toast helemaal weg, merge blijft staan", h.indexOf("Ongedaan maken") === -1 && h.indexOf("⟲") === -1 && t.productsState().length === 2 && t.recipesState().find((x) => x.id === "r-pasta").ingredients[0].pid === "p-paprika");
 }
 
 console.log(fails === 0 ? "\nALLE PRODUCTNORMALISATIE-TESTS GESLAAGD" : `\n${fails} TEST(S) GEFAALD`);
