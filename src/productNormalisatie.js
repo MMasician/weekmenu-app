@@ -1,19 +1,24 @@
 /**
- * Productnormalisatie & merge-logica — issue #59 (MMasician/weekmenu-app)
+ * Productnormalisatie & merge/split-logica — issue #80 (MMasician/weekmenu-app),
+ * voortbouwend op issue #59 (ADR-015) en ADR-017.
  *
  * Pure logica (geen DOM): in de browser als globalThis.ProductNormalisatie,
  * in Node (tools/test-*.cjs) via module.exports.
  *
- * Owner-besluiten (issue #59):
- * - Kanjer bij samenvoegen: kortste benaming met de minste woorden → bij gelijke
- *   lengte meest gebruikt in recepten → anders alfabetisch eerste.
- * - Per-recept tags worden logisch afgeleid uit het benamingsverschil
- *   (bijv. 'melk' vs 'volle melk' → 'vol'); géén willekeurige woorden zoals
- *   'rood'/'zakje'/'optioneel'. Tags zijn per recept aanpasbaar/verwijderbaar
- *   en zichtbaar in recept én weekmenu-weergave (#60).
- * - Eenheden worden automatisch omgerekend (1 dl = 10 cl); het getal is
- *   handmatig te corrigeren. Ongeldige hoeveelheid → geen opslag.
- * - Undo van een merge alléén binnen dezelfde sessie (in-memory); daarna permanent.
+ * Owner-besluiten (issue #80):
+ * - Geen automatische duplicaat-voorstellen meer: de gebruiker selecteert zelf
+ *   de te mergen producten in de catalogus. De module levert alleen de merge-
+ *   en split-acties.
+ * - Merge zonder informatieverlies: per recept-ingrediënt van een samengevoegde
+ *   variant wordt een tag-voorstel gedaan uit het benamingsverschil (bijv.
+ *   'paprika' + 'rode paprika' -> 'rood'); de gebruiker kan elk voorstel
+ *   overschrijven of zelf tags typen (tagsByIngredient, sleutel "rid:idx").
+ * - Of-relaties bij een recept: 1 tag met een duidelijke scheiding tussen de
+ *   te gebruiken producten ("bulgur of rijst", separator ' of ').
+ * - Splitsen: een product wordt aparte producten met een EN- (aparte
+ *   ingrediënt-rijen) of OF-relatie (1 tag met alle opties); per onderdeel is
+ *   de naam aan te passen.
+ * - Undo van merge/split alleen binnen dezelfde sessie (in-memory); daarna permanent.
  * - Alles local-first per huishouden (ADR-009/ADR-010), volledig offline.
  */
 (function (root, factory) {
@@ -23,63 +28,37 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const SYNC_TOKEN = 'productnormalisatie-#59';
+  const SYNC_TOKEN = 'productnormalisatie-#80';
 
-  // Variant-kwalificaties: duiden een variant aan maar beschrijven hetzelfde basisproduct.
-  const VARIANT_QUALIFIERS = ['vol', 'volle', 'halfvol', 'mager', 'magere', 'vers', 'verse', 'gedroogd', 'diepvries', 'rood', 'rode', 'geel', 'gele', 'wit', 'witte', 'groen', 'groene', 'oranje', 'paars', 'bruin', 'bruine', 'zwart', 'zwarte', 'pink'];
-  // Generieke descriptors: thêmNever als automatische tag-voorstel (owner-besluit #59).
+  // Generieke descriptors: nooit als automatische tag-voorstel (wel zelf te typen).
   const GENERIC_DESCRIPTORS = ['optioneel', 'eventueel', 'evt', 'zakje', 'blikje', 'pak', 'pakje', 'doos', 'fles', 'stuk', 'stuks', 'sachet'];
 
-  // Alleen deze kwalificaties worden als LOGISCHE automatische tag voorgesteld.
+  // Woorden uit de productomschrijving -> tag-voorstel (kanonieke/stem-vorm).
   const AUTO_TAG_MAP = {
     vol: 'vol', volle: 'vol', halfvol: 'halfvol',
     mager: 'mager', magere: 'mager',
     vers: 'vers', verse: 'vers',
-    gedroogd: 'gedroogd', diepvries: 'diepvries'
+    gedroogd: 'gedroogd', diepvries: 'diepvries',
+    rood: 'rood', rode: 'rood', geel: 'geel', gele: 'geel', groen: 'groen', groene: 'groen',
+    wit: 'wit', witte: 'wit', zwart: 'zwart', zwarte: 'zwart', bruin: 'bruin', bruine: 'bruin',
+    oranje: 'oranje', paars: 'paars', paarse: 'paars', roze: 'roze', pink: 'roze'
   };
+
+  // Scheiding in een of-tag: "bulgur of rijst".
+  const OR_SEP = ' of ';
 
   // Omrekeningstabellen (volume in ml, massa in g). 1 dl = 10 cl, 1 el = 3 tl.
   const VOLUME_ML = { ml: 1, cl: 10, dl: 100, l: 1000, liter: 1000, el: 15, eetlepel: 15, tl: 5, theelepel: 5 };
   const MASS_G = { mg: 0.001, g: 1, gram: 1, kg: 1000, kilogram: 1000 };
 
   function baseName(name) {
-    // tekst na komma of haakje is een toevoeging (bijv. 'ui, rood' → 'ui')
+    // tekst na komma of haakje is een toevoeging (bijv. 'ui, rood' -> 'ui')
     return String(name == null ? '' : name).split(/[,(]/)[0].trim();
   }
   function tokens(name) {
     return baseName(name).toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
-  }
-  function normalizeKey(name) {
-    const raw = String(name == null ? '' : name).toLowerCase().trim();
-    const t = tokens(name).filter(function (w) {
-      return VARIANT_QUALIFIERS.indexOf(w) === -1 && GENERIC_DESCRIPTORS.indexOf(w) === -1;
-    });
-    const key = t.join(' ');
-    return key || raw; // fallback: originele naam als de genormaliseerde sleutel leeg is
-  }
-
-  function findDuplicateGroups(products) {
-    const byKey = new Map();
-    (products || []).forEach(function (p) {
-      const k = normalizeKey(p.name);
-      if (!byKey.has(k)) byKey.set(k, []);
-      byKey.get(k).push(p);
-    });
-    const groups = [];
-    byKey.forEach(function (list) {
-      if (list.length > 1) groups.push(list.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'nl'); }));
-    });
-    return groups.sort(function (a, b) { return a[0].name.localeCompare(b[0].name, 'nl'); });
-  }
-
-  function duplicateBadgeMap(products) {
-    const map = {};
-    findDuplicateGroups(products).forEach(function (g) {
-      g.forEach(function (p) { map[p.id] = g.length; });
-    });
-    return map;
   }
 
   function usageCount(productId, recipes) {
@@ -92,7 +71,7 @@
 
   function wordCount(name) { return tokens(name).length; }
 
-  // Kanjer-heuristiek: minste woorden → kortste benaming → meest gebruikt in recepten → alfabetisch.
+  // Kanjer-heuristiek: minste woorden -> kortste benaming -> meest gebruikt in recepten -> alfabetisch.
   function pickKanjer(candidates, recipes) {
     if (!candidates || !candidates.length) return null;
     const sorted = candidates.slice().sort(function (a, b) {
@@ -107,27 +86,53 @@
     return sorted[0];
   }
 
-  // Logische tag uit het benamingsverschil; willekeurige woorden worden NIET voorgesteld.
+  // Tag-voorstellen uit het benamingsverschil (bijv. 'paprika' vs 'rode paprika' -> ['rood']).
+  // Gemapte kwalificaties -> kanonieke tag; overige afwijkende woorden -> het woord zelf;
+  // generieke descriptors (optioneel/zakje/...) worden nooit voorgesteld.
   function deriveTags(nameA, nameB) {
     const ta = tokens(nameA); const tb = tokens(nameB);
     const diff = ta.filter(function (w) { return tb.indexOf(w) === -1; })
       .concat(tb.filter(function (w) { return ta.indexOf(w) === -1; }));
     const tags = [];
     diff.forEach(function (w) {
-      const tag = AUTO_TAG_MAP[w];
-      if (tag && tags.indexOf(tag) === -1) tags.push(tag);
+      if (GENERIC_DESCRIPTORS.indexOf(w) !== -1) return;
+      const tag = AUTO_TAG_MAP[w] || w;
+      if (tags.indexOf(tag) === -1) tags.push(tag);
     });
     return tags;
+  }
+
+  // ---- of-relaties (issue #80): 1 tag met duidelijke scheiding, bijv. "bulgur of rijst" ----
+  function cleanPart(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' '); }
+  function makeOrTag(parts) {
+    const ps = [];
+    (parts || []).forEach(function (p) {
+      const c = cleanPart(p);
+      if (c && ps.indexOf(c) === -1) ps.push(c);
+    });
+    return ps.length >= 2 ? ps.join(OR_SEP) : null;
+  }
+  function parseOrTag(tag) {
+    const parts = String(tag == null ? '' : tag).split(OR_SEP).map(function (s) { return s.trim(); }).filter(Boolean);
+    return parts.length >= 2 ? parts : null;
+  }
+  function isOrTag(tag) { return parseOrTag(tag) != null; }
+  // Bestaande of-tag (of null) + hoofdproduct + getypt(e) alternatief(en) -> nieuwe or-tag.
+  function addOrAlternative(existingOrTag, mainName, altText) {
+    const base = existingOrTag ? (parseOrTag(existingOrTag) || []) : [cleanPart(mainName)];
+    const alts = String(altText == null ? '' : altText).split(/\s*,\s*|\s+of\s+/i).map(cleanPart).filter(Boolean);
+    return makeOrTag(base.concat(alts));
   }
 
   function cloneRecipes(recipes) { return JSON.parse(JSON.stringify(recipes || [])); }
 
   /**
-   * Merge van productvarianten naar één kanjer-product.
+   * Merge van handmatig geselecteerde productvarianten naar één kanjer-product.
    * - alle recept-koppelingen gaan over naar de kanjer;
-   * - duplicaten verdwijnen uit de productlijst;
-   * - per-recept tags (gesuggereerd uit het benamingsverschil, overschrijfbaar via tagsByRecipe)
-   *   worden op het ingrediënt opgeslagen en gelden alléén voor dat recept;
+   * - de andere producten verdwijnen uit de catalogus;
+   * - per ingrediënt ("rid:idx") worden tags uit het benamingsverschil voorgesteld
+   *   (deriveTags); via tagsByIngredient kan de gebruiker per ingrediënt eigen
+   *   tags meegeven (leeg array = geen tag);
    * - retourneert een undo-entry (herstel binnen dezelfde sessie).
    */
   function mergeProducts(opts) {
@@ -138,21 +143,25 @@
     const inGroup = {};
     ids.forEach(function (id) { inGroup[id] = true; });
     const group = products.filter(function (p) { return inGroup[p.id]; });
-    if (group.length < 2) throw new Error('geen geldige duplicaatgroep');
+    if (group.length < 2) throw new Error('geen geldige productgroep');
     const kanjer = (opts.kanjerId && group.find(function (p) { return p.id === opts.kanjerId; })) || pickKanjer(group, recipes);
     const variantById = {};
     group.forEach(function (p) { variantById[p.id] = p; });
-    const tagsByRecipe = opts.tagsByRecipe || {};
+    const tagsByIngredient = opts.tagsByIngredient || {};
 
     recipes.forEach(function (r) {
-      (r.ingredients || []).forEach(function (ing) {
-        if (inGroup[ing.productId] && ing.productId !== kanjer.id) {
+      (r.ingredients || []).forEach(function (ing, idx) {
+        if (typeof ing === 'object' && ing && inGroup[ing.productId] && ing.productId !== kanjer.id) {
           const variant = variantById[ing.productId];
           ing.productId = kanjer.id;
+          const key = r.id + ':' + idx;
           const suggested = variant ? deriveTags(kanjer.name, variant.name) : [];
-          const chosen = Object.prototype.hasOwnProperty.call(tagsByRecipe, r.id) ? (tagsByRecipe[r.id] || []) : suggested;
+          const chosen = Object.prototype.hasOwnProperty.call(tagsByIngredient, key) ? (tagsByIngredient[key] || []) : suggested;
           const merged = (ing.tags || []).slice();
-          chosen.forEach(function (t) { if (t && merged.indexOf(t) === -1) merged.push(t); });
+          chosen.forEach(function (t) {
+            const tt = String(t == null ? '' : t).trim().toLowerCase();
+            if (tt && merged.indexOf(tt) === -1) merged.push(tt);
+          });
           ing.tags = merged;
         }
       });
@@ -167,6 +176,87 @@
       recipesBefore: opts.recipes || []
     };
     return { products: mergedProducts, recipes: recipes, kanjer: kanjer, undo: undo };
+  }
+
+  // ---- splitsen (issue #80): 1 product -> aparte producten met EN- of OF-relatie ----
+  // Voorstel voor onderdelen op basis van de naam ("bulgur/rijst" -> ["bulgur","rijst"]).
+  function suggestSplitParts(name) {
+    const raw = String(name == null ? '' : name);
+    const parts = raw.split(/\s*(?:\/|\||,|\s+of\s+|\s+en\s+)\s*/i).map(function (s) { return s.trim(); }).filter(Boolean);
+    const seen = {}; const out = [];
+    parts.forEach(function (p) { const k = p.toLowerCase(); if (!seen[k]) { seen[k] = true; out.push(p); } });
+    if (out.length < 2) out.push('');
+    return out;
+  }
+
+  /**
+   * Splitst een product in aparte producten.
+   * - relation 'or': elke koppeling wijst naar het eerste onderdeel en krijgt
+   *   één or-tag met alle opties ("a of b"); overige tags blijven behouden.
+   * - relation 'and': elke koppeling wordt vervangen door één ingrediënt per
+   *   onderdeel (zelfde amount/unit/tags).
+   * - resolveExisting(name) -> bestaand product (hergebruik) of null; makeId() -> nieuw id.
+   * - het originele product verdwijnt uit de catalogus.
+   * - retourneert een undo-entry.
+   */
+  function splitProduct(opts) {
+    const products = (opts.products || []).slice();
+    const recipes = cloneRecipes(opts.recipes);
+    const id = opts.id;
+    const original = products.find(function (p) { return p.id === id; });
+    if (!original) throw new Error('product niet gevonden');
+    const relation = opts.relation === 'and' ? 'and' : 'or';
+    const names = [];
+    (opts.parts || []).forEach(function (p) {
+      const nm = String((p && p.name != null ? p.name : p) || '').trim();
+      if (nm && names.indexOf(nm) === -1) names.push(nm);
+    });
+    if (names.length < 2) throw new Error('splitsen vereist minstens 2 onderdelen met een naam');
+    const resolveExisting = opts.resolveExisting || function () { return null; };
+    const makeId = opts.makeId || function () { return 'p-' + Math.random().toString(36).slice(2, 10); };
+
+    const partProducts = names.map(function (nm) {
+      const existing = resolveExisting(nm);
+      if (existing && existing.id !== id) return existing;
+      const copy = { ...original };
+      delete copy.id;
+      copy.name = nm;
+      copy.id = makeId();
+      return copy;
+    });
+
+    const first = partProducts[0];
+    const orTag = relation === 'or' ? makeOrTag(names) : null;
+
+    recipes.forEach(function (r) {
+      const out = [];
+      (r.ingredients || []).forEach(function (ing) {
+        if (typeof ing === 'object' && ing && ing.productId === id) {
+          if (relation === 'or') {
+            const tags = (ing.tags || []).filter(function (t) { return !isOrTag(t); });
+            if (orTag) tags.push(orTag);
+            out.push({ ...ing, productId: first.id, name: first.name, tags: tags });
+          } else {
+            partProducts.forEach(function (pp) {
+              out.push({ ...ing, productId: pp.id, name: pp.name, tags: (ing.tags || []).slice() });
+            });
+          }
+        } else {
+          out.push(ing);
+        }
+      });
+      r.ingredients = out;
+    });
+
+    const merged = products.filter(function (p) { return p.id !== id; });
+    partProducts.forEach(function (pp) { if (!merged.some(function (p) { return p.id === pp.id; })) merged.push(pp); });
+    const undo = {
+      type: 'split',
+      id: id,
+      productsBefore: opts.products || [],
+      recipesBefore: opts.recipes || []
+    };
+    return { products: merged, recipes: recipes, parts: partProducts, relation: relation, undo: undo };
   }
 
   function canonicalUnit(u) { return String(u == null ? '' : u).trim().toLowerCase(); }
@@ -190,12 +280,7 @@
     return { ok: true, value: n };
   }
 
-  function findExistingByNormalizedName(products, name) {
-    const k = normalizeKey(name);
-    return (products || []).find(function (p) { return normalizeKey(p.name) === k; }) || null;
-  }
-
-  // Undo alléén binnen dezelfde sessie (in-memory; na afsluiten is een merge permanent).
+  // Undo alleen binnen dezelfde sessie (in-memory; na afsluiten is een merge/split permanent).
   function createUndoStack() {
     const stack = [];
     return {
@@ -209,16 +294,19 @@
     SYNC_TOKEN: SYNC_TOKEN,
     baseName: baseName,
     tokens: tokens,
-    normalizeKey: normalizeKey,
-    findDuplicateGroups: findDuplicateGroups,
-    duplicateBadgeMap: duplicateBadgeMap,
     usageCount: usageCount,
     pickKanjer: pickKanjer,
     deriveTags: deriveTags,
+    OR_SEP: OR_SEP,
+    makeOrTag: makeOrTag,
+    parseOrTag: parseOrTag,
+    isOrTag: isOrTag,
+    addOrAlternative: addOrAlternative,
     mergeProducts: mergeProducts,
+    suggestSplitParts: suggestSplitParts,
+    splitProduct: splitProduct,
     convertAmount: convertAmount,
     validateAmount: validateAmount,
-    findExistingByNormalizedName: findExistingByNormalizedName,
     createUndoStack: createUndoStack,
     VOLUME_ML: VOLUME_ML,
     MASS_G: MASS_G

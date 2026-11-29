@@ -92,13 +92,19 @@ export function useAppStore() {
   const [prodQuery, setProdQuery] = useState("");
   const [catOpen, setCatOpen] = useState(false); // #44: productcatalogus initieel ingeklapt (vluchtig)
   const [catFilters, setCatFilters] = useState([]); // #44: actieve categorie-filters (leeg = alle)
-  // ---- issue #59: productnormalisatie (duplicaten samenvoegen, per-recept tags, sessie-undo) ----
-  const [mergeGroup, setMergeGroup] = useState(null); // duplicaatgroep in de merge-sheet
+  // ---- issue #80: handmatig mergen/splitsen + of-relaties (ADR-025; opvolger van #59) ----
+  const [mergeGroup, setMergeGroup] = useState(null); // handmatig geselecteerde producten in de merge-sheet
   const [mergeKanjerId, setMergeKanjerId] = useState(null);
+  const [mergeSelect, setMergeSelect] = useState([]); // ids geselecteerd in de catalogus (selectiemodus)
+  const [mergePickMode, setMergePickMode] = useState(false);
+  const [mergeTagDrafts, setMergeTagDrafts] = useState({}); // "rid:idx" -> vrije tekst met tag-voorstellen (bewerkbaar)
+  const [splitFor, setSplitFor] = useState(null); // product-id in de split-sheet
+  const [splitParts, setSplitParts] = useState([]); // [{ name }] — per onderdeel aanpasbare naam
+  const [splitRelation, setSplitRelation] = useState("or"); // "or" | "and"
+  const [orDrafts, setOrDrafts] = useState({}); // "rid:idx" / "new:idx" -> getypt of-alternatief
+  const [orOpen, setOrOpen] = useState(null); // key met open of-invoerveld
   const [pnToast, setPnToast] = useState(null); // { msg, canUndo }
-  const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merges (in-memory; na herladen permanent)
-  const pnDupGroups = useMemo(() => (PN ? PN.findDuplicateGroups(products) : []), [products]);
-  const pnBadgeMap = useMemo(() => (PN ? PN.duplicateBadgeMap(products) : {}), [products]);
+  const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merge/split (in-memory; na herladen permanent)
   // ---- issue #60: foto per gerecht (recipeId -> objectURL) ----
   const [dishImgs, setDishImgs] = useState({});
   const [fotoFor, setFotoFor] = useState(null); // recept-id waarvoor de file-picker open is
@@ -654,7 +660,7 @@ export function useAppStore() {
   function updateTakeawayLink(i, patch) {
     updateSettings({ takeawayLinks: (settings.takeawayLinks || []).map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   }
-  // ---- issue #59: duplicaten samenvoegen via PN.mergeProducts (kanjer + per-recept tags + undo) ----
+  // ---- issue #80: handmatig mergen/splitsen + of-relaties (ADR-025; opvolger van #59) ----
   // PN gebruikt `productId` op ingrediënten; main gebruikt `pid` — hier omgerekend.
   function pnRecipesToMain(rs) {
     return (rs || []).map((r) => ({
@@ -666,29 +672,83 @@ export function useAppStore() {
       }),
     }));
   }
-  function openMergeGroup(group) {
-    const kanjer = PN ? PN.pickKanjer(group, recipes) : group[0];
-    setMergeGroup(group);
-    setMergeKanjerId(kanjer ? kanjer.id : null);
-  }
-  function doMerge() {
-    if (!PN || !mergeGroup || mergeGroup.length < 2) return;
-    const ids = mergeGroup.map((p) => p.id);
-    const pnRecipes = recipes.map((r) => ({
+  function pnRecipesFromMain(rs) {
+    return (rs || []).map((r) => ({
       ...r,
       ingredients: (r.ingredients || []).map((i) => ({ ...i, productId: i.pid != null ? i.pid : i.productId })),
     }));
+  }
+  // Geen automatische duplicaat-voorstellen meer: de gebruiker vinkt zelf producten aan (selectiemodus).
+  function toggleMergeSelect(pid) {
+    setMergeSelect((sel) => (sel.includes(pid) ? sel.filter((x) => x !== pid) : [...sel, pid]));
+  }
+  function clearMergeSelect() { setMergeSelect([]); setMergePickMode(false); }
+  // Ingrediënten die bij de merge geraakt worden (niet-kanjer varianten), met tag-voorstel uit de benaming.
+  function mergeAffectedFor(group, kanjerId) {
+    if (!group || !group.length) return [];
+    const kanjer = group.find((p) => p.id === kanjerId) || null;
+    const ids = {};
+    group.forEach((p) => { ids[p.id] = true; });
+    const out = [];
+    recipes.forEach((r) => (r.ingredients || []).forEach((ing, idx) => {
+      if (typeof ing === "object" && ing && ing.pid && ids[ing.pid] && (!kanjer || ing.pid !== kanjer.id)) {
+        const variant = group.find((p) => p.id === ing.pid);
+        out.push({
+          key: r.id + ":" + idx,
+          recipeName: r.name,
+          variantName: variant ? variant.name : ing.name || "",
+          suggested: kanjer && variant && PN ? PN.deriveTags(kanjer.name, variant.name) : [],
+        });
+      }
+    }));
+    return out;
+  }
+  function mergeAffected() { return mergeAffectedFor(mergeGroup, mergeKanjerId); }
+  function seedMergeTagDrafts(group, kanjerId) {
+    const drafts = {};
+    mergeAffectedFor(group, kanjerId).forEach((a) => { drafts[a.key] = a.suggested.join(", "); });
+    return drafts;
+  }
+  function startMerge() {
+    const group = products.filter((p) => mergeSelect.includes(p.id));
+    if (group.length < 2) return;
+    const kanjer = PN ? PN.pickKanjer(group, recipes) : group[0];
+    const kanjerId = kanjer ? kanjer.id : group[0].id;
+    setMergeGroup(group);
+    setMergeKanjerId(kanjerId);
+    setMergeTagDrafts(seedMergeTagDrafts(group, kanjerId));
+  }
+  function chooseKanjer(pid) {
+    setMergeKanjerId(pid);
+    if (mergeGroup) setMergeTagDrafts(seedMergeTagDrafts(mergeGroup, pid));
+  }
+  function setMergeTagDraft(key, val) { setMergeTagDrafts((d) => ({ ...d, [key]: val })); }
+  function doMerge() {
+    if (!PN || !mergeGroup || mergeGroup.length < 2) return;
+    const ids = mergeGroup.map((p) => p.id);
+    const pnRecipes = pnRecipesFromMain(recipes);
+    // per ingrediënt ("rid:idx") eigen tags uit de invoer; leeg veld = geen tag; default = tag uit benamingsverschil
+    const tagsByIngredient = {};
+    Object.keys(mergeTagDrafts).forEach((k) => {
+      tagsByIngredient[k] = String(mergeTagDrafts[k] || "").split(/[,;]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    });
     let res;
     try {
-      res = PN.mergeProducts({ products, recipes: pnRecipes, ids, kanjerId: mergeKanjerId });
+      res = PN.mergeProducts({ products, recipes: pnRecipes, ids, kanjerId: mergeKanjerId, tagsByIngredient });
     } catch (e) {
       setPnToast({ msg: t("Samenvoegen geweigerd: {fout}", { fout: e && e.message ? e.message : String(e) }) });
       return;
     }
+    const kanjerId = res.kanjer.id;
     setProducts(res.products);
     setRecipes(pnRecipesToMain(res.recipes));
-    setUndoStack((u) => u.concat([res.undo]));
+    // voorraad/extra-koppelingen gaan mee naar de kanjer (anders degraderen ze tot vrije tekst)
+    setStock((st) => st.map((s) => (ids.includes(s.pid) ? { ...s, pid: kanjerId, name: res.kanjer.name } : s)));
+    setExtraItems((xs) => xs.map((x) => (ids.includes(x.pid) ? { ...x, pid: kanjerId, name: res.kanjer.name } : x)));
+    setUndoStack((u) => u.concat([{ ...res.undo, stockBefore: stock, extraItemsBefore: extraItems }]));
     setMergeGroup(null);
+    setMergeTagDrafts({});
+    clearMergeSelect();
     setPnToast({ msg: t("Samengevoegd naar \u201c{naam}\u201d", { naam: res.kanjer.name }), canUndo: true });
   }
   function undoMerge() {
@@ -697,7 +757,94 @@ export function useAppStore() {
     if (!u) { setPnToast({ msg: "Undo niet meer beschikbaar (sessie voorbij) \u2014 merge is permanent" }); return; }
     setProducts(u.productsBefore);
     setRecipes(pnRecipesToMain(u.recipesBefore));
+    if (u.stockBefore) setStock(u.stockBefore);
+    if (u.extraItemsBefore) setExtraItems(u.extraItemsBefore);
     setPnToast(null);
+  }
+  // ---- splitsen (issue #80): product -> aparte producten met EN- of OF-relatie, naam per onderdeel aanpasbaar ----
+  function openSplit(pid) {
+    const p = prodById[pid];
+    if (!p || !PN) return;
+    setSplitFor(pid);
+    setSplitParts(PN.suggestSplitParts(p.name).map((n) => ({ name: n })));
+    setSplitRelation("or");
+  }
+  function setSplitPart(i, name) { setSplitParts((ps) => ps.map((p, j) => (j === i ? { ...p, name } : p))); }
+  function addSplitPart() { setSplitParts((ps) => ps.concat([{ name: "" }])); }
+  function removeSplitPart(i) { setSplitParts((ps) => ps.filter((_, j) => j !== i)); }
+  function splitNamesValid() {
+    return [...new Set(splitParts.map((p) => p.name.trim()).filter(Boolean))].length >= 2;
+  }
+  function doSplit() {
+    if (!PN || !splitFor || !splitNamesValid()) return;
+    const pnRecipes = pnRecipesFromMain(recipes);
+    let res;
+    try {
+      res = PN.splitProduct({
+        products,
+        recipes: pnRecipes,
+        id: splitFor,
+        parts: splitParts,
+        relation: splitRelation,
+        resolveExisting: (nm) => products.find((p) => p.id !== splitFor && productKey(p.name) === productKey(nm)) || null,
+        makeId: () => newId("p"),
+      });
+    } catch (e) {
+      setPnToast({ msg: t("Splitsen geweigerd: {fout}", { fout: e && e.message ? e.message : String(e) }) });
+      return;
+    }
+    const first = res.parts[0];
+    setProducts(res.products);
+    setRecipes(pnRecipesToMain(res.recipes));
+    setStock((st) => st.map((s) => (s.pid === splitFor ? { ...s, pid: first.id, name: first.name } : s)));
+    setExtraItems((xs) => xs.map((x) => (x.pid === splitFor ? { ...x, pid: first.id, name: first.name } : x)));
+    setUndoStack((u) => u.concat([{ ...res.undo, stockBefore: stock, extraItemsBefore: extraItems }]));
+    setSplitFor(null);
+    setSplitParts([]);
+    setOpenProd(null);
+    setProdEdit(null);
+    setPnToast({ msg: t("Gesplitst in {n} producten", { n: res.parts.length }), canUndo: true });
+  }
+  // ---- of-relaties bij een recept (issue #80): 1 tag met duidelijke scheiding, bijv. "bulgur of rijst" ----
+  function setOrDraft(key, val) { setOrDrafts((d) => ({ ...d, [key]: val })); }
+  function addIngOr(rid, idx, altText) {
+    if (!PN) return;
+    const alt = String(altText || "").trim();
+    if (!alt) return;
+    setRecipes((rs) => rs.map((r) => {
+      if (r.id !== rid) return r;
+      return {
+        ...r,
+        ingredients: (r.ingredients || []).map((ing, j) => {
+          if (j !== idx || typeof ing !== "object" || !ing) return ing;
+          const p = ing.pid ? prodById[ing.pid] : null;
+          const main = p ? p.name : ing.name || "";
+          const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
+          const tag = PN.addOrAlternative(existing, main, alt);
+          const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
+          if (tag) tags.push(tag);
+          return { ...ing, tags };
+        }),
+      };
+    }));
+  }
+  function setNewIngOr(idx, altText) {
+    if (!PN) return;
+    const alt = String(altText || "").trim();
+    if (!alt) return;
+    setNewRecipe((nr) => ({
+      ...nr,
+      ingredients: (nr.ingredients || []).map((ing, j) => {
+        if (j !== idx || typeof ing !== "object" || !ing) return ing;
+        const p = ing.pid ? prodById[ing.pid] : null;
+        const main = p ? p.name : ing.name || "";
+        const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
+        const tag = PN.addOrAlternative(existing, main, alt);
+        const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
+        if (tag) tags.push(tag);
+        return { ...ing, tags };
+      }),
+    }));
   }
   function setIngTags(rid, idx, tags) {
     const norm = [...new Set((tags || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
@@ -1583,6 +1730,6 @@ export function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addSheetOpen, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeGroup, mergeKanjerId, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openMergeGroup, openOffDetail, openOffLink, openProd, openProdCard, openRecipe, openSuggest, otherDays, pickDishFoto, pnBadgeMap, pnDupGroups, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }

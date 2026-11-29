@@ -14,7 +14,7 @@ import { t } from "./i18n/index.js";
 // de hele boom kan uitvouwen; alle hooks blijven in useAppStore.
 export default function App() {
   const ctx = useAppStore();
-  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
+  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
   const tabIcons = THEME_TAB_ICONS[settings.theme] || THEME_TAB_ICONS.standaard; // #40: feestthema's eigen iconen
   const tabs = [
     { key: "menu", label: t("Weekmenu"), icon: tabIcons.menu },
@@ -59,6 +59,7 @@ export default function App() {
 
         <input id="dish-foto-input" type="file" accept="image/*" style={{ display: "none" }} onChange={onDishFotoFile} />
         {mergeGroup && settingsViews.renderMergeSheet()}
+        {splitFor && settingsViews.renderSplitSheet()}
         {offViews.renderOffSheets()}
         {pnToast && (
           <div style={{ position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" }}>

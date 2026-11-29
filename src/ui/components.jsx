@@ -2,6 +2,7 @@
 import React from "react";
 import { UNITS, UNIT_GROUP, ingUnit, matchProducts } from "../domain/catalog.js";
 import { t } from "../i18n/index.js";
+import { PN } from "../lib/externals.js";
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 export function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -37,7 +38,7 @@ export function highlightMatch(name, q) {
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.
 
 export function createSharedViews(ctx) {
-  const { activeIngSuggest, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngUnit, setNewRecipe, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
+  const { activeIngSuggest, addIngOr, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, openSplit, orDrafts, orOpen, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngOr, setNewIngUnit, setNewRecipe, setOrDraft, setOrOpen, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderProductCard = (rowKey) => {
@@ -146,6 +147,7 @@ export function createSharedViews(ctx) {
         <div className="text-[10px] text-stone-400 mt-2">{usageCount(p.id)}× gebruikt (recepten, voorraad, extra)</div>
         <div className="flex gap-2 mt-2">
           <button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded-lg" onClick={saveProductEdit}>Opslaan</button>
+          <button className="text-xs text-stone-500 px-2" title="Product splitsen in aparte producten met een EN- of OF-relatie" onClick={() => openSplit(p.id)}>Splitsen…</button>
           <button className="text-xs text-red-500 px-2" title="Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)" onClick={() => deleteProductCatalog(p.id)}>Verwijderen</button>
         </div>
       </div>
@@ -229,9 +231,26 @@ export function createSharedViews(ctx) {
         {typeof ing === "object" && ing && Array.isArray(ing.tags) && ing.tags.length > 0 && (
           <span className="shrink-0 flex gap-1">
             {ing.tags.map((tg) => (
-              <button key={tg} type="button" className="tag" title="Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen" onClick={() => setIngTags(rid, idx, ing.tags.filter((x) => x !== tg))}>{tg}</button>
+              <button key={tg} type="button" className="tag" title={PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen"} onClick={() => setIngTags(rid, idx, ing.tags.filter((x) => x !== tg))}>{tg}</button>
             ))}
           </span>
+        )}
+        {orOpen === key ? (
+          <input
+            className="border rounded-lg px-1 py-1.5 text-xs shrink-0"
+            style={{ width: "6rem" }}
+            value={orDrafts[key] || ""}
+            placeholder="of …"
+            title="Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"
+            onChange={(e) => setOrDraft(key, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
+              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
+            }}
+            onBlur={() => { if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }}
+          />
+        ) : (
+          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title="Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)" onClick={() => setOrOpen(key)}>of +</button>
         )}
         <button
           type="button"
@@ -317,6 +336,30 @@ export function createSharedViews(ctx) {
             </div>
           )}
         </span>
+        {ing && typeof ing === "object" && Array.isArray(ing.tags) && ing.tags.length > 0 && (
+          <span className="shrink-0 flex gap-1">
+            {ing.tags.map((tg) => (
+              <button key={tg} type="button" className="tag" title={PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen"} onClick={() => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).map((x, j) => (j === idx && x && typeof x === "object" ? { ...x, tags: (x.tags || []).filter((t2) => t2 !== tg) } : x)) }))}>{tg}</button>
+            ))}
+          </span>
+        )}
+        {orOpen === key ? (
+          <input
+            className="border rounded-lg px-1 py-1.5 text-xs shrink-0"
+            style={{ width: "6rem" }}
+            value={orDrafts[key] || ""}
+            placeholder="of …"
+            title="Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"
+            onChange={(e) => setOrDraft(key, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
+              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
+            }}
+            onBlur={() => { if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }}
+          />
+        ) : (
+          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title="Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)" onClick={() => setOrOpen(key)}>of +</button>
+        )}
         <button
           type="button"
           className="text-stone-300 hover:text-red-500 text-sm"
