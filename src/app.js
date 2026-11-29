@@ -93,6 +93,7 @@ function useAppStore() {
   const [recipes, setRecipesRaw] = useState(() => migrateRecipesIngredients(loadRecipes(stored), catalog0)); // receptenpool (ADR-006); string-ingrediënten gemigreerd naar producten (ADR-017)
   const [newRecipe, setNewRecipe] = useState({ name: "", cat: "vega", timeCat: "normaal", tags: [], tagDraft: "", ingredients: [], bereiding: "" });
   const [checked, setCheckedRaw] = useState((stored && stored.checked) || {});
+  const [done, setDoneRaw] = useState((stored && stored.done) || {}); // #82: door "Verwerk update" verwerkte (gehaalde) sleutels — permanent uit de lijst
   const [extraItems, setExtraItemsRaw] = useState(() => normalizeExtras(stored && stored.extraItems).map((x) => ({ ...x, pid: pidOfName(catalog0, x.name), amount: x.amount != null ? x.amount : 1, unit: x.unit || null })));
   const [stockLocations, setStockLocationsRaw] = useState(() => normalizeLocations(stored && stored.stockLocations));
   const [stock, setStockRaw] = useState(() =>
@@ -116,9 +117,7 @@ function useAppStore() {
   // boodschappenlijst van vandaag (ADR-016): aantal dagen + supermarktkeuze zijn vluchtig (worden niet opgeslagen)
   const [shopDays, setShopDays] = useState(null); // null = default min(4, max aaneengesloten gelockte dagen)
   const [shopMarkets, setShopMarkets] = useState(null); // null = default uit settings (defaultShop per winkel)
-  const [shopDone, setShopDone] = useState(false); // "Verwerk update" geklikt -> melding tonen (#34)
-  const [hiddenChecked, setHiddenChecked] = useState(false); // #34: na "Verwerk update" zijn afgevinkte rijen verborgen
-  const [showChecked, setShowChecked] = useState(false); // #34: chip "n afgevinkt · toon" zet ze tijdelijk terug
+  const [shopDone, setShopDone] = useState(false); // "Verwerk update" geklikt -> melding tonen (#34/#82)
   const [openRecipe, setOpenRecipe] = useState(null); // recept met open readonly-detail (ADR-018)
   const [editRecipe, setEditRecipe] = useState(null); // recept-id in bewerkmodus via ✏️ (ADR-018)
   // weekmenu-tab v2 (ADR-012): datum-sheet, regels-sheet, eters per dag, getypte invoer
@@ -219,6 +218,11 @@ function useAppStore() {
     if (shareStrip(prev) !== shareStrip(next)) setCheckedAtRaw(Date.now());
     return next;
   });
+  const setDone = (v) => setDoneRaw((prev) => {
+    const next = typeof v === "function" ? v(prev) : v;
+    if (shareStrip(prev) !== shareStrip(next)) setCheckedAtRaw(Date.now());
+    return next;
+  });
   const setExtraItems = (v) => setExtraItemsRaw((prev) => {
     const keyOf = (x) => x.pid || x.name;
     const next = typeof v === "function" ? v(prev) : v;
@@ -249,8 +253,8 @@ function useAppStore() {
   });
 
   useEffect(() => {
-    saveState({ menuByDate, recipes, checked, extraItems, settings, stock, stockLocations, products, deleted, checkedAt });
-  }, [menuByDate, recipes, checked, extraItems, settings, stock, stockLocations, products, deleted, checkedAt]);
+    saveState({ menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt });
+  }, [menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt]);
 
   // ADR-023: GUI-taal synchroniseren met settings.language (default "nl"; t() leest deze)
   setLanguage(settings.language);
@@ -1315,7 +1319,7 @@ function useAppStore() {
       ...(c.products ? { products } : {}),
       ...(c.stock ? { stock, stockLocations } : {}),
       ...(c.menu ? { menuByDate, extraItems } : {}),
-      ...(c.settings ? { settings, checked, checkedAt, deleted } : {}),
+      ...(c.settings ? { settings, checked, done, checkedAt, deleted } : {}),
     };
     const payload = { bundle: SHARE_BUNDLE, v: 1, exportedAt: Date.now(), chips: c, data };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1418,6 +1422,7 @@ function useAppStore() {
     setExtraItemsRaw(withPid(n.extraItems));
     setMenuByDateRaw(n.menuByDate || {});
     setCheckedRaw(n.checked || {});
+    setDoneRaw(n.done || {});
     setCheckedAtRaw(n.checkedAt || 0);
     setSettingsRaw(n.settings);
     setDeletedRaw(n.deleted || {});
@@ -1573,16 +1578,18 @@ function useAppStore() {
   const stockShort = stock.filter((s) => s.have < s.want);
   // Één platte lijst (ADR-016): ingrediënten van gerechten in scope + extra artikelen + voorraadtekorten,
   // alle tesamen op categorie-volgorde. Artikelen met een winkelvoorkeur buiten de selectie zijn verborgen.
-  const unfilteredCount = shoppingRows.length + extraItems.length + stockShort.length;
+  // #82: al verwerkte (done) sleutels tellen niet mee — ook niet in de "leeg"-melding
+  const unfilteredCount = shoppingRows.filter((r) => !done[r.key]).length + extraItems.filter((x) => !done["extra-" + x.name]).length + stockShort.length;
   const listRows = useMemo(() => {
     const rows = [];
     shoppingRows.forEach((r) => {
-      if (rowVisible(r)) rows.push({ ...r, src: "ing" });
+      if (rowVisible(r) && !done[r.key]) rows.push({ ...r, src: "ing" }); // #82: al gehaald -> niet tonen
     });
     extraItems.forEach((x) => {
       const p = prodOfLabel(x.name, x.pid);
       const mkt = (p && p.market) || marketOf(x.name) || null;
       if (mkt && !shopMarketsEff.includes(mkt)) return;
+      if (done["extra-" + x.name]) return; // #82: al verwerkt -> niet tonen
       rows.push({
         key: "extra-" + x.name,
         src: "extra",
@@ -1609,7 +1616,6 @@ function useAppStore() {
         name: p ? p.name : s.name,
         pid: s.pid || (p && p.id) || null,
         dayKey: null,
-        note: s.want > 1 ? t("({a} van {b})", { a: s.want - s.have, b: s.want }) : "",
         mkt: m,
         cat: (p && p.cat) || s.cat || null,
       });
@@ -1620,6 +1626,7 @@ function useAppStore() {
       if (!entry || !entry.id) return;
       const r = byId[entry.id];
       if (!r || (r.ingredients || []).filter(Boolean).length) return;
+      if (done[`${k}-${r.id}-noing`]) return; // #82: al verwerkt -> niet tonen
       rows.push({
         key: `${k}-${r.id}-noing`,
         src: "noing",
@@ -1726,7 +1733,7 @@ function useAppStore() {
       };
     });
     return sortRowsByCat(merged, (x) => x.label);
-  }, [shoppingRows, extraItems, stockShort, shopMarketsEff, prodById, prodByKey, catOf, marketOf, prodOfLabel, rowVisible, sortRowsByCat, menuByDate, settings.householdSize]);
+  }, [shoppingRows, extraItems, stockShort, shopMarketsEff, prodById, prodByKey, catOf, marketOf, prodOfLabel, rowVisible, sortRowsByCat, menuByDate, settings.householdSize, done]);
   const totalItems = listRows.length;
   const doneItems = listRows.filter((r) => (r.keys || [r.key]).every((k) => checked[k])).length;
   // Gerechtstatus per dag in scope (ADR-016), over de zichtbare ingrediënten: alles gecheckt -> ✅,
@@ -1740,12 +1747,12 @@ function useAppStore() {
       let rowsK = shoppingRows.filter((r) => r.dayKey === k && rowVisible(r));
       if (rec && !(rec.ingredients || []).filter(Boolean).length) rowsK = [{ key: `${k}-${rec.id}-noing` }]; // #43
       if (!rowsK.length) return;
-      const doneK = rowsK.filter((r) => checked[r.key]).length;
+      const doneK = rowsK.filter((r) => done[r.key]).length; // #82: ✅/❗ pas na "Verwerk update" (done), niet bij los afvinken
       if (doneK === rowsK.length) st[k] = { icon: "\u2705", title: t("Alle ingrediënten van dit gerecht zijn in huis") };
       else if (doneK > 0) st[k] = { icon: "\u2757", title: t("{n} van de {m} ingrediënten mist nog", { n: rowsK.length - doneK, m: rowsK.length }) };
     });
     return st;
-  }, [menuByDate, scopeKeys, shopDaysEff, shoppingRows, shopMarketsEff, checked, rowVisible]);
+  }, [menuByDate, scopeKeys, shopDaysEff, shoppingRows, shopMarketsEff, done, rowVisible]);
   const mealOk = Object.values(mealStatus).filter((s) => s.icon === "\u2705").length;
   const mealWarn = Object.values(mealStatus).filter((s) => s.icon === "\u2757").length;
   const scaledFactors = [
@@ -1760,17 +1767,22 @@ function useAppStore() {
 
   // #41: tabbalk met icoontjes (versie C): icoon per tab + klein label onder de actieve tab; teller als badge
 
-  // #34: "Verwerk update" — afgevinkte rijen verwerken: voorraad (have) bijwerken, melding tonen,
-  // en afgevinkte rijen verbergen uit de zichtbare lijst (chip "n afgevinkt · toon" zet ze terug).
+  // #82: "Verwerk update" — afgevinkte rijen als "gehaald" verwerken: sleutels naar `done`
+  // (rijen verdwijnen dan permanent uit de lijst, ook op latere dagen), voorraad (have) bijwerken,
+  // melding tonen; gerechtstatus in het weekmenu (mealStatus) telt op `done`.
   function processChecked() {
     const haveUpdates = {};
+    const doneUpdates = {};
+    const checkedUpdates = {};
     listRows.forEach((r) => {
       const keys = r.keys || [r.key];
       if (!keys.every((k) => checked[k])) return;
       keys.forEach((k) => {
+        doneUpdates[k] = true;
         if (k.startsWith("stock-")) {
           const s = stock.find((x) => "stock-" + x.name === k);
           if (s) haveUpdates[s.name] = s.want; // tekort gehaald -> have = want
+          checkedUpdates[k] = false; // vinkje wissen; have=want bewaart de stand in de voorraad (#82: geen voorgevinkte tekorten meer)
         } else if (r.src === "ing" && r.pid) {
           const s = stock.find((x) => x.pid === r.pid || productKey(x.name) === productKey(r.name || ""));
           if (s) {
@@ -1788,17 +1800,16 @@ function useAppStore() {
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }
-    setHiddenChecked(true);
-    setShowChecked(false);
+    if (Object.keys(doneUpdates).length) setDone((d) => ({ ...d, ...doneUpdates }));
+    if (Object.keys(checkedUpdates).length) setChecked((c) => ({ ...c, ...checkedUpdates }));
     setShopDone(true);
   }
-  const isRowChecked = (r) => (r.keys || [r.key]).every((k) => checked[k]);
-  // #34 versie B: na "Verwerk update" zijn afgevinkte rijen verborgen (chip zet ze terug)
-  const visibleRows = hiddenChecked && !showChecked ? listRows.filter((r) => !isRowChecked(r)) : listRows;
+  // #82: verwerkte (done) rijen zijn al uit listRows gefilterd; los afgevinkte rijen blijven zichtbaar tot "Verwerk update"
+  const visibleRows = listRows;
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2448,7 +2459,6 @@ module.exports.default = {
   " · ❗ {w} mist nog iets": " · ❗ {w} mist nog iets",
   " — niets nieuws in het bestand": " — niets nieuws in het bestand",
   "\" → uit bestand \"": "\" → uit bestand \"",
-  "({a} van {b})": "({a} van {b})",
   "+ Bestelsite toevoegen": "+ Bestelsite toevoegen",
   "+ Supermarkt toevoegen": "+ Supermarkt toevoegen",
   "14 dagen": "14 dagen",
@@ -2463,7 +2473,6 @@ module.exports.default = {
   "Aantal vega-dagen (op niet-vis-dagen)": "Aantal vega-dagen (op niet-vis-dagen)",
   "Afhaalmaaltijd": "Afhaalmaaltijd",
   "Afhaalmaaltijd · weekplan schuift 1 dag op": "Afhaalmaaltijd · weekplan schuift 1 dag op",
-  "Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.": "Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.",
   "Afwijking van het weekplan (geen/weinig energie vandaag)": "Afwijking van het weekplan (geen/weinig energie vandaag)",
   "Afwijking · ": "Afwijking · ",
   "Alle ingrediënten van dit gerecht zijn in huis": "Alle ingrediënten van dit gerecht zijn in huis",
@@ -2471,7 +2480,6 @@ module.exports.default = {
   "Alleen producten met tag “instant-maaltijd” met have > 0 worden getoond.": "Alleen producten met tag “instant-maaltijd” met have > 0 worden getoond.",
   "Alle": "Alle",
   "Alles": "Alles",
-  "Alles afgevinkt — toon de rijen met de chip hierboven.": "Alles afgevinkt — toon de rijen met de chip hierboven.",
   "Alles wissen": "Alles wissen",
   "Annuleren": "Annuleren",
   "Artikel verwijderen": "Artikel verwijderen",
@@ -2484,7 +2492,6 @@ module.exports.default = {
   "Bestandsnaam: weekmenu-delen-v1-….json — daarna deel je het bestand zelf (WhatsApp, e-mail, AirDrop). Buiten het huishouden delen? Zet dan alles uit behalve Recepten.": "Bestandsnaam: weekmenu-delen-v1-….json — daarna deel je het bestand zelf (WhatsApp, e-mail, AirDrop). Buiten het huishouden delen? Zet dan alles uit behalve Recepten.",
   "Bestelsite verwijderen": "Bestelsite verwijderen",
   "Bevestig · weekplan schuift 1 dag op": "Bevestig · weekplan schuift 1 dag op",
-  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst.": "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst.",
   "Boodschappen": "Boodschappen",
   "Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.": "Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.",
   "Categorie": "Categorie",
@@ -2611,7 +2618,6 @@ module.exports.default = {
   "Verwerk update": "Verwerk update",
   "Verwijderen": "Verwijderen",
   "Verwijderen kan pas als er geen producten/artikelen meer in deze categorie zitten": "Verwijderen kan pas als er geen producten/artikelen meer in deze categorie zitten",
-  "Vinkjes wissen": "Vinkjes wissen",
   "Vis-dagen:": "Vis-dagen:",
   "Visdagen": "Visdagen",
   "Volgende week ▶": "Volgende week ▶",
@@ -2670,12 +2676,9 @@ module.exports.default = {
   "time.kort": "kort",
   "time.lang": "lang",
   "time.normaal": "normaal",
-  "toon": "toon",
   "vandaag": "vandaag",
-  "verberg": "verberg",
   "{done} van {total} afgevinkt": "{done} van {total} afgevinkt",
   "{naam}: nog {n} dag(en) binnen de timetag": "{naam}: nog {n} dag(en) binnen de timetag",
-  "{n} afgevinkt · {actie} ▾": "{n} afgevinkt · {actie} ▾",
   "{n} blijft": "{n} blijft",
   "{n} dagen geleden": "{n} dagen geleden",
   "{n} eters": "{n} eters",
@@ -2795,6 +2798,9 @@ module.exports.default = {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)",
   "of +": "of +",
+  "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.",
+  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.",
+  "Niets meer te halen in dit bereik — alles is al verwerkt.": "Niets meer te halen in dit bereik — alles is al verwerkt.",
 };
 
 },
@@ -2826,7 +2832,6 @@ module.exports.default = {
   " — niets nieuws in het bestand": " — nothing new in the file",
   "\" \\u2192 uit bestand \"": "\" → from file \"",
   "\" → uit bestand \"": "\" → from file \"",
-  "({a} van {b})": "({a} of {b})",
   "+ Bestelsite toevoegen": "+ Add order site",
   "+ Supermarkt toevoegen": "+ Add supermarket",
   "14 dagen": "14 days",
@@ -2842,7 +2847,6 @@ module.exports.default = {
   "Afhaalmaaltijd": "Takeaway",
   "Afhaalmaaltijd \\u00b7 weekplan schuift 1 dag op": "Takeaway · week plan shifts 1 day",
   "Afhaalmaaltijd · weekplan schuift 1 dag op": "Takeaway · week plan shifts 1 day",
-  "Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.": "Just check off. \"Process update\" processes the checked items (stock is updated, rows hidden) and shows per dish in the week menu whether everything is in stock; \"Clear checkboxes\" resets everything.",
   "Afwijking \\u00b7 ": "Deviation · ",
   "Afwijking van het weekplan (geen/weinig energie vandaag)": "Deviation from the week plan (no/little energy today)",
   "Afwijking · ": "Deviation · ",
@@ -2854,7 +2858,6 @@ module.exports.default = {
   "Alleen producten met tag “instant-maaltijd” met have > 0 worden getoond.": "Only products with tag “instant-maaltijd” and have > 0 are shown.",
   "Alles": "All",
   "Alles afgevinkt \\u2014 toon de rijen met de chip hierboven.": "All checked — show the rows with the chip above.",
-  "Alles afgevinkt — toon de rijen met de chip hierboven.": "All checked — show the rows with the chip above.",
   "Alles wissen": "Clear all",
   "Annuleren": "Cancel",
   "Artikel verwijderen": "Remove item",
@@ -2870,7 +2873,6 @@ module.exports.default = {
   "Bestelsite verwijderen": "Remove order site",
   "Bevestig \\u00b7 weekplan schuift 1 dag op": "Confirm · week plan shifts 1 day",
   "Bevestig · weekplan schuift 1 dag op": "Confirm · week plan shifts 1 day",
-  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst.": "For vegetables/dairy you see the date it is needed by (limited shelf life). Shortfalls from stock (\"n of want\") are automatically added to the list.",
   "Boodschappen": "Shopping",
   "Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.": "At the top you choose for how many days you shop and at which supermarket(s). Items with a store preference for another supermarket are hidden.",
   "Categorie": "Category",
@@ -3027,7 +3029,6 @@ module.exports.default = {
   "Verwerk update": "Process update",
   "Verwijderen": "Delete",
   "Verwijderen kan pas als er geen producten/artikelen meer in deze categorie zitten": "Delete only possible when no more products/items are in this category",
-  "Vinkjes wissen": "Clear checkboxes",
   "Vis-dagen:": "Fish days:",
   "Visdagen": "Fish days",
   "Volgende week \\u25b6": "Next week ▶",
@@ -3113,13 +3114,10 @@ module.exports.default = {
   "time.kort": "short",
   "time.lang": "long",
   "time.normaal": "normal",
-  "toon": "show",
   "vandaag": "today",
-  "verberg": "hide",
   "{done} van {total} afgevinkt": "{done} of {total} checked off",
   "{naam}: nog {n} dag(en) binnen de timetag": "{naam}: {n} day(s) left within the time tag",
   "{n} afgevinkt \\u00b7 {actie} \\u25be": "{n} checked off · {actie} ▾",
-  "{n} afgevinkt · {actie} ▾": "{n} checked off · {actie} ▾",
   "{n} blijft": "{n} unchanged",
   "{n} dagen geleden": "{n} days ago",
   "{n} eters": "{n} eaters",
@@ -3245,6 +3243,9 @@ module.exports.default = {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "OR alternative(s) — e.g. rice (with bulgur), or 'rice, couscous' for multiple",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Add OR alternative — becomes 1 tag with all options (e.g. bulgur or rice)",
   "of +": "or +",
+  "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Checked items stay visible (struck through) until you press \"Process update\". Only then are they processed as fetched: stock is updated, the rows disappear from the list, and per dish in the week menu you see ✅/❗ whether everything is complete. Repeat this per supermarket.",
+  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "For vegetables/dairy you see the date they are needed (limited shelf life). Stock shortages automatically appear in the list — not checked, because you still have to buy them.",
+  "Niets meer te halen in dit bereik — alles is al verwerkt.": "Nothing left to buy in this range — everything has already been processed.",
 };
 
 },
@@ -3276,7 +3277,6 @@ module.exports.default = {
   " — niets nieuws in het bestand": " — rien de nouveau dans le fichier",
   "\" \\u2192 uit bestand \"": "\" → du fichier \"",
   "\" → uit bestand \"": "\" → du fichier \"",
-  "({a} van {b})": "({a} sur {b})",
   "+ Bestelsite toevoegen": "+ Ajouter un site de commande",
   "+ Supermarkt toevoegen": "+ Ajouter un supermarché",
   "14 dagen": "14 jours",
@@ -3292,7 +3292,6 @@ module.exports.default = {
   "Afhaalmaaltijd": "Plat à emporter",
   "Afhaalmaaltijd \\u00b7 weekplan schuift 1 dag op": "Plat à emporter · le planning décale d'un jour",
   "Afhaalmaaltijd · weekplan schuift 1 dag op": "Plat à emporter · le planning décale d'un jour",
-  "Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.": "Cochez simplement. « Traiter la mise à jour » traite les articles cochés (stock mis à jour, lignes masquées) et indique par plat dans le menu de la semaine si tout est en stock ; « Effacer les cases » remet tout à zéro.",
   "Afwijking \\u00b7 ": "Écart · ",
   "Afwijking van het weekplan (geen/weinig energie vandaag)": "Écart du planning (pas/peu d'énergie aujourd'hui)",
   "Afwijking · ": "Écart · ",
@@ -3304,7 +3303,6 @@ module.exports.default = {
   "Alleen producten met tag “instant-maaltijd” met have > 0 worden getoond.": "Seuls les produits avec l'étiquette « instant-maaltijd » et have > 0 sont affichés.",
   "Alles": "Tout",
   "Alles afgevinkt \\u2014 toon de rijen met de chip hierboven.": "Tout coché — affichez les lignes avec la puce ci-dessus.",
-  "Alles afgevinkt — toon de rijen met de chip hierboven.": "Tout coché — affichez les lignes avec la puce ci-dessus.",
   "Alles wissen": "Tout effacer",
   "Annuleren": "Annuler",
   "Artikel verwijderen": "Supprimer l'article",
@@ -3320,7 +3318,6 @@ module.exports.default = {
   "Bestelsite verwijderen": "Supprimer le site de commande",
   "Bevestig \\u00b7 weekplan schuift 1 dag op": "Confirmer · le planning décale d'un jour",
   "Bevestig · weekplan schuift 1 dag op": "Confirmer · le planning décale d'un jour",
-  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst.": "Pour les légumes/laitages, vous voyez la date à laquelle c'est nécessaire (durée de conservation limitée). Les manques du stock (« n sur want ») sont ajoutés automatiquement à la liste.",
   "Boodschappen": "Courses",
   "Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.": "En haut, vous choisissez pour combien de jours vous faites les courses et dans quel(s) supermarché(s). Les articles avec une préférence de magasin pour un autre supermarché ne sont pas affichés.",
   "Categorie": "Catégorie",
@@ -3477,7 +3474,6 @@ module.exports.default = {
   "Verwerk update": "Traiter la mise à jour",
   "Verwijderen": "Supprimer",
   "Verwijderen kan pas als er geen producten/artikelen meer in deze categorie zitten": "Suppression possible seulement s'il n'y a plus de produits/articles dans cette catégorie",
-  "Vinkjes wissen": "Effacer les cases",
   "Vis-dagen:": "Jours poisson :",
   "Visdagen": "Jours poisson",
   "Volgende week \\u25b6": "Semaine suivante ▶",
@@ -3563,13 +3559,10 @@ module.exports.default = {
   "time.kort": "court",
   "time.lang": "long",
   "time.normaal": "normal",
-  "toon": "afficher",
   "vandaag": "aujourd'hui",
-  "verberg": "masquer",
   "{done} van {total} afgevinkt": "{done} sur {total} coché",
   "{naam}: nog {n} dag(en) binnen de timetag": "{naam} : encore {n} jour(s) dans l'étiquette de temps",
   "{n} afgevinkt \\u00b7 {actie} \\u25be": "{n} coché · {actie} ▾",
-  "{n} afgevinkt · {actie} ▾": "{n} coché · {actie} ▾",
   "{n} blijft": "{n} inchangé",
   "{n} dagen geleden": "il y a {n} jours",
   "{n} eters": "{n} convives",
@@ -3695,6 +3688,9 @@ module.exports.default = {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Alternative(s) OU — p. ex. riz (avec le boulgour), ou 'riz, couscous' pour plusieurs",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Ajouter une alternative OU — devient 1 étiquette avec toutes les options (p. ex. boulgour ou riz)",
   "of +": "ou +",
+  "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Les articles cochés restent visibles (barrés) jusqu'à ce que vous cliquiez sur « Traiter la mise à jour ». Ce n'est qu'alors qu'ils sont traités comme achetés : le stock est mis à jour, les lignes disparaissent de la liste, et par plat dans le menu de la semaine vous voyez ✅/❗ si tout est complet. Répétez ceci par supermarché.",
+  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Pour les légumes/produits laitiers, vous voyez la date à laquelle ils sont nécessaires (durée de conservation limitée). Les manques de stock apparaissent automatiquement dans la liste — non cochés, car il faut encore les acheter.",
+  "Niets meer te halen in dit bereik — alles is al verwerkt.": "Rien à acheter dans cette période — tout a déjà été traité.",
 };
 
 },
@@ -3726,7 +3722,6 @@ module.exports.default = {
   " — niets nieuws in het bestand": " — nichts Neues in der Datei",
   "\" \\u2192 uit bestand \"": "\" → aus Datei \"",
   "\" → uit bestand \"": "\" → aus Datei \"",
-  "({a} van {b})": "({a} von {b})",
   "+ Bestelsite toevoegen": "+ Bestellseite hinzufügen",
   "+ Supermarkt toevoegen": "+ Supermarkt hinzufügen",
   "14 dagen": "14 Tage",
@@ -3742,7 +3737,6 @@ module.exports.default = {
   "Afhaalmaaltijd": "Zum Mitnehmen",
   "Afhaalmaaltijd \\u00b7 weekplan schuift 1 dag op": "Zum Mitnehmen · Wochenplan rückt 1 Tag vor",
   "Afhaalmaaltijd · weekplan schuift 1 dag op": "Zum Mitnehmen · Wochenplan rückt 1 Tag vor",
-  "Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.": "Einfach abhaken. „Update verarbeiten“ verarbeitet die abgehakten Artikel (Bestand wird aktualisiert, Zeilen ausgeblendet) und zeigt pro Gericht im Wochenmenü, ob alles da ist; „Häkchen zurücksetzen“ macht alles rückgängig.",
   "Afwijking \\u00b7 ": "Abweichung · ",
   "Afwijking van het weekplan (geen/weinig energie vandaag)": "Abweichung vom Wochenplan (keine/wenig Energie heute)",
   "Afwijking · ": "Abweichung · ",
@@ -3754,7 +3748,6 @@ module.exports.default = {
   "Alleen producten met tag “instant-maaltijd” met have > 0 worden getoond.": "Nur Produkte mit Tag „instant-maaltijd“ und have > 0 werden angezeigt.",
   "Alles": "Alle",
   "Alles afgevinkt \\u2014 toon de rijen met de chip hierboven.": "Alles abgehakt — Zeilen über den Chip oben anzeigen.",
-  "Alles afgevinkt — toon de rijen met de chip hierboven.": "Alles abgehakt — Zeilen über den Chip oben anzeigen.",
   "Alles wissen": "Alles löschen",
   "Annuleren": "Abbrechen",
   "Artikel verwijderen": "Artikel entfernen",
@@ -3770,7 +3763,6 @@ module.exports.default = {
   "Bestelsite verwijderen": "Bestellseite entfernen",
   "Bevestig \\u00b7 weekplan schuift 1 dag op": "Bestätigen · Wochenplan rückt 1 Tag vor",
   "Bevestig · weekplan schuift 1 dag op": "Bestätigen · Wochenplan rückt 1 Tag vor",
-  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst.": "Bei Gemüse/Milch siehst du das Datum, bis wann es gebraucht wird (begrenzt haltbar). Fehlmengen aus dem Vorrat („n von want“) landen automatisch auf der Liste.",
   "Boodschappen": "Einkäufe",
   "Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.": "Oben wählst du, für wie viele Tage du einkaufst und in welchem Supermarkt(en). Artikel mit Geschäftswahl für einen anderen Supermarkt siehst du nicht.",
   "Categorie": "Kategorie",
@@ -3927,7 +3919,6 @@ module.exports.default = {
   "Verwerk update": "Update verarbeiten",
   "Verwijderen": "Löschen",
   "Verwijderen kan pas als er geen producten/artikelen meer in deze categorie zitten": "Löschen erst möglich, wenn keine Produkte/Artikel mehr in dieser Kategorie sind",
-  "Vinkjes wissen": "Häkchen zurücksetzen",
   "Vis-dagen:": "Fischtage:",
   "Visdagen": "Fischtage",
   "Volgende week \\u25b6": "Nächste Woche ▶",
@@ -4013,13 +4004,10 @@ module.exports.default = {
   "time.kort": "kurz",
   "time.lang": "lang",
   "time.normaal": "normal",
-  "toon": "anzeigen",
   "vandaag": "heute",
-  "verberg": "ausblenden",
   "{done} van {total} afgevinkt": "{done} von {total} abgehakt",
   "{naam}: nog {n} dag(en) binnen de timetag": "{naam}: noch {n} Tag(e) innerhalb des Zeit-Tags",
   "{n} afgevinkt \\u00b7 {actie} \\u25be": "{n} abgehakt · {actie} ▾",
-  "{n} afgevinkt · {actie} ▾": "{n} abgehakt · {actie} ▾",
   "{n} blijft": "{n} bleibt",
   "{n} dagen geleden": "vor {n} Tagen",
   "{n} eters": "{n} Personen",
@@ -4145,6 +4133,9 @@ module.exports.default = {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "ODER-Alternative(n) — z. B. Reis (zu Bulgur), oder 'Reis, Couscous' für mehrere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "ODER-Alternative hinzufügen — wird 1 Tag mit allen Optionen (z. B. Bulgur oder Reis)",
   "of +": "oder +",
+  "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Abgehakte Artikel bleiben eingeblendet (durchgestrichen), bis du „Verwerk update“ drückst. Erst dann werden sie als geholt verarbeitet: Der Vorrat wird aktualisiert, die Zeilen verschwinden aus der Liste, und pro Gericht im Wochenmenü siehst du ✅/❗, ob alles komplett ist. Das wiederholst du pro Supermarkt.",
+  "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bei Gemüse/Milch siehst du das Datum, an dem es gebraucht wird (begrenzt haltbar). Fehlbestände aus dem Vorrat erscheinen automatisch in der Liste — nicht abgehakt, denn die musst du noch holen.",
+  "Niets meer te halen in dit bereik — alles is al verwerkt.": "In diesem Bereich nichts mehr zu holen — alles ist bereits verarbeitet.",
 };
 
 },
@@ -4413,12 +4404,13 @@ function mergeShareBundle(local, bundle) {
     else { out.settings = ls; keepC("settings", { kept: 1 }); }
     const lct = local.checkedAt || 0;
     const bct = typeof b.checkedAt === "number" ? b.checkedAt : 0;
-    if (b.checked && bct > lct) { out.checked = b.checked; out.checkedAt = bct; }
-    else { out.checked = local.checked || {}; out.checkedAt = lct; }
+    if (b.checked && bct > lct) { out.checked = b.checked; out.checkedAt = bct; out.done = b.done || {}; }
+    else { out.checked = local.checked || {}; out.checkedAt = lct; out.done = local.done || {}; }
     Object.entries(bDel).forEach(([k, t]) => { if (!(k in out.deleted) || out.deleted[k] < t) out.deleted[k] = t; });
   } else {
     out.settings = local.settings || {};
     out.checked = local.checked || {};
+    out.done = local.done || {};
     out.checkedAt = local.checkedAt || 0;
   }
   return { next: out, rapport: { counts, conflicts } };
@@ -4480,6 +4472,14 @@ function migrateStored(stored) {
         checked[m && keys[Number(m[1])] ? `${keys[Number(m[1])]}-${m[2]}` : k] = v;
       });
       out.checked = checked;
+    }
+    if (out.done && typeof out.done === "object") {
+      const done = {};
+      Object.entries(out.done).forEach(([k, v]) => {
+        const m = /^(\d)-(.+)$/.exec(k);
+        done[m && keys[Number(m[1])] ? `${keys[Number(m[1])]}-${m[2]}` : k] = v;
+      });
+      out.done = done;
     }
     delete out.menu;
   }
@@ -5174,12 +5174,12 @@ const { t } = __imp4;
 
 function createShoppingTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, doneItems, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setHiddenChecked, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, showChecked, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
+  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderShoppingTab = () => (
     /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-semibold text-stone-700" }, `Boodschappenlijst · ${todayLabel}`), /*#__PURE__*/React.createElement("span", { "className": "flex gap-1.5 relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${shopInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de boodschappenlijst?"), "onClick": () => setShopInfoOpen((v) => !v) }, "ℹ️"), /*#__PURE__*/React.createElement("button", { "className": `iconbtn${catsOpen ? " on" : ""}`, "title": __t("Categorieën beheren"), "onClick": () => setCatsOpen((v) => !v) }, "⚙️"), shopInfoOpen && (
-            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de boodschappenlijst?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.")), /*#__PURE__*/React.createElement("li", null, __t("De lijst is één platte lijst op categorie-volgorde (zie ⚙️) — ingrediënt, voorraad of extra artikel maakt niet uit.")), /*#__PURE__*/React.createElement("li", null, __t("Afvinken maar. \"Verwerk update\" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; \"Vinkjes wissen\" zet alles terug.")), /*#__PURE__*/React.createElement("li", null, __t("Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad (\"n van want\") staan automatisch in de lijst."))))
+            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de boodschappenlijst?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.")), /*#__PURE__*/React.createElement("li", null, __t("De lijst is één platte lijst op categorie-volgorde (zie ⚙️) — ingrediënt, voorraad of extra artikel maakt niet uit.")), /*#__PURE__*/React.createElement("li", null, __t("Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.")), /*#__PURE__*/React.createElement("li", null, __t("Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen."))))
           ))), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mb-4 px-1" }, /*#__PURE__*/React.createElement("div", { "className": "stepper" }, /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.max(0, shopDaysEff - 1)), "disabled": shopDaysEff <= 0 }, "−"), /*#__PURE__*/React.createElement("span", null, shopDaysEff), /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.min(maxShopDays, shopDaysEff + 1)), "disabled": shopDaysEff >= maxShopDays }, "+")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500 shrink-0" }, __t("dagen")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-1 ml-auto overflow-x-auto" }, markets.map((m) => (
             /*#__PURE__*/React.createElement("button", { "key": m.key, "className": `chip${shopMarketsEff.includes(m.key) ? " on" : ""}`, "title": m.label, "onClick": () =>
                 setShopMarkets(
@@ -5204,12 +5204,10 @@ function createShoppingTab(ctx) {
                 )))
             )), /*#__PURE__*/React.createElement("input", { "className": "qty", "style": { width: "2.6rem" }, "value": newExtra.amount || "", "title": __t("Aantal"), "onChange": (e) => setNewExtra({ ...newExtra, amount: e.target.value === "" ? 0 : Number(String(e.target.value).replace(",", ".")) }) }), /*#__PURE__*/React.createElement("button", { "className": "bg-stone-800 text-white px-3 py-2 rounded-lg text-sm font-medium shrink-0", "disabled": !newExtra.name.trim(), "onClick": addExtraRowFn }, __t("Toevoegen")))), listRows.length === 0 && unfilteredCount > 0 && (
         /*#__PURE__*/React.createElement("div", { "className": "text-center text-stone-400 text-sm py-10 bg-white rounded-xl shadow-sm" }, t("Niets te halen bij {winkels}", { winkels: shopMarketsEff.map((k) => marketChip(k)).join(", ") || t("de geselecteerde supermarkt") }), /*#__PURE__*/React.createElement("div", { "className": "text-xs mt-1" }, __t("alle artikelen hebben een winkelvoorkeur voor een andere supermarkt")), /*#__PURE__*/React.createElement("button", { "className": "chip on mt-2", "onClick": () => setShopMarkets(markets.map((m) => m.key)) }, __t("Toon alle supermarkten")))
-      ), listRows.length === 0 && unfilteredCount === 0 && (
+      ), listRows.length === 0 && unfilteredCount === 0 && Object.keys(done).length > 0 && (
+        /*#__PURE__*/React.createElement("div", { "className": "text-center text-stone-400 text-sm py-10" }, __t("Niets meer te halen in dit bereik — alles is al verwerkt."))
+      ), listRows.length === 0 && unfilteredCount === 0 && Object.keys(done).length === 0 && (
         /*#__PURE__*/React.createElement("div", { "className": "text-center text-stone-400 text-sm py-10" }, __t("Stel eerst een weekmenu samen; de ingrediënten verschijnen dan hier automatisch."))
-      ), listRows.length > 0 && doneItems > 0 && (
-        /*#__PURE__*/React.createElement("div", { "className": "mb-2" }, /*#__PURE__*/React.createElement("button", { "className": "chip", "onClick": () => setShowChecked((v) => !v) }, t("{n} afgevinkt · {actie} ▾", { n: doneItems, actie: showChecked ? t("verberg") : t("toon") })))
-      ), listRows.length > 0 && visibleRows.length === 0 && (
-        /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm text-center text-stone-400 text-sm py-8" }, __t("Alles afgevinkt — toon de rijen met de chip hierboven."))
       ), visibleRows.length > 0 && (
         /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm divide-y divide-stone-100" }, visibleRows.map((r) => {
             const keys = r.keys || [r.key];
@@ -5233,13 +5231,8 @@ function createShoppingTab(ctx) {
           }))
       ), anyScaled && (
         /*#__PURE__*/React.createElement("p", { "className": "text-[10px] text-stone-400 mt-1" }, t("Hoeveelheden geschaald voor afwijkende eters (×{f} t.o.v. standaard {n} eters); regels zonder getal blijven gelijk.", { f: scaledFactors.join(", "), n: settings.householdSize }))
-      ), totalItems > 0 && (
-        /*#__PURE__*/React.createElement("div", { "className": "mt-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("button", { "onClick": processChecked, "className": "flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm" }, __t("Verwerk update")), /*#__PURE__*/React.createElement("button", { "onClick": () => {
-                setChecked({});
-                setShopDone(false);
-                setHiddenChecked(false);
-                setShowChecked(false);
-              }, "className": "py-2.5 px-4 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("Vinkjes wissen"))), shopDone && (
+      ), (totalItems > 0 || shopDone) && ( // #82: melding blijft ook zien als de lijst leeg is na verwerken
+        /*#__PURE__*/React.createElement("div", { "className": "mt-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("button", { "onClick": processChecked, "className": "flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm" }, __t("Verwerk update"))), shopDone && (
             /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mt-2 text-center" }, mealOk + mealWarn > 0
                 ? t("✅ {ok} gerechten compleet{rest} — zie weekmenu (lijst blijft afvinkbaar)", { ok: mealOk, rest: mealWarn > 0 ? t(" · ❗ {w} mist nog iets", { w: mealWarn }) : "" })
                 : t("Nog niets afgevinkt — vink de gehaalde artikelen af."))

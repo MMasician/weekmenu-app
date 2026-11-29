@@ -41,6 +41,14 @@ export function migrateStored(stored) {
       });
       out.checked = checked;
     }
+    if (out.done && typeof out.done === "object") {
+      const done = {};
+      Object.entries(out.done).forEach(([k, v]) => {
+        const m = /^(\d)-(.+)$/.exec(k);
+        done[m && keys[Number(m[1])] ? `${keys[Number(m[1])]}-${m[2]}` : k] = v;
+      });
+      out.done = done;
+    }
     delete out.menu;
   }
   return out;

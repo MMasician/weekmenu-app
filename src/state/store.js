@@ -25,6 +25,7 @@ export function useAppStore() {
   const [recipes, setRecipesRaw] = useState(() => migrateRecipesIngredients(loadRecipes(stored), catalog0)); // receptenpool (ADR-006); string-ingrediënten gemigreerd naar producten (ADR-017)
   const [newRecipe, setNewRecipe] = useState({ name: "", cat: "vega", timeCat: "normaal", tags: [], tagDraft: "", ingredients: [], bereiding: "" });
   const [checked, setCheckedRaw] = useState((stored && stored.checked) || {});
+  const [done, setDoneRaw] = useState((stored && stored.done) || {}); // #82: door "Verwerk update" verwerkte (gehaalde) sleutels — permanent uit de lijst
   const [extraItems, setExtraItemsRaw] = useState(() => normalizeExtras(stored && stored.extraItems).map((x) => ({ ...x, pid: pidOfName(catalog0, x.name), amount: x.amount != null ? x.amount : 1, unit: x.unit || null })));
   const [stockLocations, setStockLocationsRaw] = useState(() => normalizeLocations(stored && stored.stockLocations));
   const [stock, setStockRaw] = useState(() =>
@@ -48,9 +49,7 @@ export function useAppStore() {
   // boodschappenlijst van vandaag (ADR-016): aantal dagen + supermarktkeuze zijn vluchtig (worden niet opgeslagen)
   const [shopDays, setShopDays] = useState(null); // null = default min(4, max aaneengesloten gelockte dagen)
   const [shopMarkets, setShopMarkets] = useState(null); // null = default uit settings (defaultShop per winkel)
-  const [shopDone, setShopDone] = useState(false); // "Verwerk update" geklikt -> melding tonen (#34)
-  const [hiddenChecked, setHiddenChecked] = useState(false); // #34: na "Verwerk update" zijn afgevinkte rijen verborgen
-  const [showChecked, setShowChecked] = useState(false); // #34: chip "n afgevinkt · toon" zet ze tijdelijk terug
+  const [shopDone, setShopDone] = useState(false); // "Verwerk update" geklikt -> melding tonen (#34/#82)
   const [openRecipe, setOpenRecipe] = useState(null); // recept met open readonly-detail (ADR-018)
   const [editRecipe, setEditRecipe] = useState(null); // recept-id in bewerkmodus via ✏️ (ADR-018)
   // weekmenu-tab v2 (ADR-012): datum-sheet, regels-sheet, eters per dag, getypte invoer
@@ -151,6 +150,11 @@ export function useAppStore() {
     if (shareStrip(prev) !== shareStrip(next)) setCheckedAtRaw(Date.now());
     return next;
   });
+  const setDone = (v) => setDoneRaw((prev) => {
+    const next = typeof v === "function" ? v(prev) : v;
+    if (shareStrip(prev) !== shareStrip(next)) setCheckedAtRaw(Date.now());
+    return next;
+  });
   const setExtraItems = (v) => setExtraItemsRaw((prev) => {
     const keyOf = (x) => x.pid || x.name;
     const next = typeof v === "function" ? v(prev) : v;
@@ -181,8 +185,8 @@ export function useAppStore() {
   });
 
   useEffect(() => {
-    saveState({ menuByDate, recipes, checked, extraItems, settings, stock, stockLocations, products, deleted, checkedAt });
-  }, [menuByDate, recipes, checked, extraItems, settings, stock, stockLocations, products, deleted, checkedAt]);
+    saveState({ menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt });
+  }, [menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt]);
 
   // ADR-023: GUI-taal synchroniseren met settings.language (default "nl"; t() leest deze)
   setLanguage(settings.language);
@@ -1247,7 +1251,7 @@ export function useAppStore() {
       ...(c.products ? { products } : {}),
       ...(c.stock ? { stock, stockLocations } : {}),
       ...(c.menu ? { menuByDate, extraItems } : {}),
-      ...(c.settings ? { settings, checked, checkedAt, deleted } : {}),
+      ...(c.settings ? { settings, checked, done, checkedAt, deleted } : {}),
     };
     const payload = { bundle: SHARE_BUNDLE, v: 1, exportedAt: Date.now(), chips: c, data };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1350,6 +1354,7 @@ export function useAppStore() {
     setExtraItemsRaw(withPid(n.extraItems));
     setMenuByDateRaw(n.menuByDate || {});
     setCheckedRaw(n.checked || {});
+    setDoneRaw(n.done || {});
     setCheckedAtRaw(n.checkedAt || 0);
     setSettingsRaw(n.settings);
     setDeletedRaw(n.deleted || {});
@@ -1505,16 +1510,18 @@ export function useAppStore() {
   const stockShort = stock.filter((s) => s.have < s.want);
   // Één platte lijst (ADR-016): ingrediënten van gerechten in scope + extra artikelen + voorraadtekorten,
   // alle tesamen op categorie-volgorde. Artikelen met een winkelvoorkeur buiten de selectie zijn verborgen.
-  const unfilteredCount = shoppingRows.length + extraItems.length + stockShort.length;
+  // #82: al verwerkte (done) sleutels tellen niet mee — ook niet in de "leeg"-melding
+  const unfilteredCount = shoppingRows.filter((r) => !done[r.key]).length + extraItems.filter((x) => !done["extra-" + x.name]).length + stockShort.length;
   const listRows = useMemo(() => {
     const rows = [];
     shoppingRows.forEach((r) => {
-      if (rowVisible(r)) rows.push({ ...r, src: "ing" });
+      if (rowVisible(r) && !done[r.key]) rows.push({ ...r, src: "ing" }); // #82: al gehaald -> niet tonen
     });
     extraItems.forEach((x) => {
       const p = prodOfLabel(x.name, x.pid);
       const mkt = (p && p.market) || marketOf(x.name) || null;
       if (mkt && !shopMarketsEff.includes(mkt)) return;
+      if (done["extra-" + x.name]) return; // #82: al verwerkt -> niet tonen
       rows.push({
         key: "extra-" + x.name,
         src: "extra",
@@ -1541,7 +1548,6 @@ export function useAppStore() {
         name: p ? p.name : s.name,
         pid: s.pid || (p && p.id) || null,
         dayKey: null,
-        note: s.want > 1 ? t("({a} van {b})", { a: s.want - s.have, b: s.want }) : "",
         mkt: m,
         cat: (p && p.cat) || s.cat || null,
       });
@@ -1552,6 +1558,7 @@ export function useAppStore() {
       if (!entry || !entry.id) return;
       const r = byId[entry.id];
       if (!r || (r.ingredients || []).filter(Boolean).length) return;
+      if (done[`${k}-${r.id}-noing`]) return; // #82: al verwerkt -> niet tonen
       rows.push({
         key: `${k}-${r.id}-noing`,
         src: "noing",
@@ -1658,7 +1665,7 @@ export function useAppStore() {
       };
     });
     return sortRowsByCat(merged, (x) => x.label);
-  }, [shoppingRows, extraItems, stockShort, shopMarketsEff, prodById, prodByKey, catOf, marketOf, prodOfLabel, rowVisible, sortRowsByCat, menuByDate, settings.householdSize]);
+  }, [shoppingRows, extraItems, stockShort, shopMarketsEff, prodById, prodByKey, catOf, marketOf, prodOfLabel, rowVisible, sortRowsByCat, menuByDate, settings.householdSize, done]);
   const totalItems = listRows.length;
   const doneItems = listRows.filter((r) => (r.keys || [r.key]).every((k) => checked[k])).length;
   // Gerechtstatus per dag in scope (ADR-016), over de zichtbare ingrediënten: alles gecheckt -> ✅,
@@ -1672,12 +1679,12 @@ export function useAppStore() {
       let rowsK = shoppingRows.filter((r) => r.dayKey === k && rowVisible(r));
       if (rec && !(rec.ingredients || []).filter(Boolean).length) rowsK = [{ key: `${k}-${rec.id}-noing` }]; // #43
       if (!rowsK.length) return;
-      const doneK = rowsK.filter((r) => checked[r.key]).length;
+      const doneK = rowsK.filter((r) => done[r.key]).length; // #82: ✅/❗ pas na "Verwerk update" (done), niet bij los afvinken
       if (doneK === rowsK.length) st[k] = { icon: "\u2705", title: t("Alle ingrediënten van dit gerecht zijn in huis") };
       else if (doneK > 0) st[k] = { icon: "\u2757", title: t("{n} van de {m} ingrediënten mist nog", { n: rowsK.length - doneK, m: rowsK.length }) };
     });
     return st;
-  }, [menuByDate, scopeKeys, shopDaysEff, shoppingRows, shopMarketsEff, checked, rowVisible]);
+  }, [menuByDate, scopeKeys, shopDaysEff, shoppingRows, shopMarketsEff, done, rowVisible]);
   const mealOk = Object.values(mealStatus).filter((s) => s.icon === "\u2705").length;
   const mealWarn = Object.values(mealStatus).filter((s) => s.icon === "\u2757").length;
   const scaledFactors = [
@@ -1692,17 +1699,22 @@ export function useAppStore() {
 
   // #41: tabbalk met icoontjes (versie C): icoon per tab + klein label onder de actieve tab; teller als badge
 
-  // #34: "Verwerk update" — afgevinkte rijen verwerken: voorraad (have) bijwerken, melding tonen,
-  // en afgevinkte rijen verbergen uit de zichtbare lijst (chip "n afgevinkt · toon" zet ze terug).
+  // #82: "Verwerk update" — afgevinkte rijen als "gehaald" verwerken: sleutels naar `done`
+  // (rijen verdwijnen dan permanent uit de lijst, ook op latere dagen), voorraad (have) bijwerken,
+  // melding tonen; gerechtstatus in het weekmenu (mealStatus) telt op `done`.
   function processChecked() {
     const haveUpdates = {};
+    const doneUpdates = {};
+    const checkedUpdates = {};
     listRows.forEach((r) => {
       const keys = r.keys || [r.key];
       if (!keys.every((k) => checked[k])) return;
       keys.forEach((k) => {
+        doneUpdates[k] = true;
         if (k.startsWith("stock-")) {
           const s = stock.find((x) => "stock-" + x.name === k);
           if (s) haveUpdates[s.name] = s.want; // tekort gehaald -> have = want
+          checkedUpdates[k] = false; // vinkje wissen; have=want bewaart de stand in de voorraad (#82: geen voorgevinkte tekorten meer)
         } else if (r.src === "ing" && r.pid) {
           const s = stock.find((x) => x.pid === r.pid || productKey(x.name) === productKey(r.name || ""));
           if (s) {
@@ -1720,16 +1732,15 @@ export function useAppStore() {
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }
-    setHiddenChecked(true);
-    setShowChecked(false);
+    if (Object.keys(doneUpdates).length) setDone((d) => ({ ...d, ...doneUpdates }));
+    if (Object.keys(checkedUpdates).length) setChecked((c) => ({ ...c, ...checkedUpdates }));
     setShopDone(true);
   }
-  const isRowChecked = (r) => (r.keys || [r.key]).every((k) => checked[k]);
-  // #34 versie B: na "Verwerk update" zijn afgevinkte rijen verborgen (chip zet ze terug)
-  const visibleRows = hiddenChecked && !showChecked ? listRows.filter((r) => !isRowChecked(r)) : listRows;
+  // #82: verwerkte (done) rijen zijn al uit listRows gefilterd; los afgevinkte rijen blijven zichtbaar tot "Verwerk update"
+  const visibleRows = listRows;
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }

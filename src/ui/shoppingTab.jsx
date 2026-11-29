@@ -9,7 +9,7 @@ import { t } from "../i18n/index.js";
 
 export function createShoppingTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, doneItems, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setHiddenChecked, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, showChecked, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
+  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderShoppingTab = () => (
@@ -25,8 +25,8 @@ export function createShoppingTab(ctx) {
               <ul>
                 <li>Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.</li>
                 <li>De lijst is één platte lijst op categorie-volgorde (zie ⚙️) — ingrediënt, voorraad of extra artikel maakt niet uit.</li>
-                <li>Afvinken maar. "Verwerk update" verwerkt de afgevinkte artikelen (voorraad wordt bijgewerkt, rijen verborgen) en toont per gerecht in het weekmenu of alles in huis is; "Vinkjes wissen" zet alles terug.</li>
-                <li>Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad ("n van want") staan automatisch in de lijst.</li>
+                <li>Afgevinkte artikelen blijven in beeld (doorgehaald) todat je "Verwerk update" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.</li>
+                <li>Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.</li>
               </ul>
             </div>
           )}
@@ -148,23 +148,14 @@ export function createShoppingTab(ctx) {
           </button>
         </div>
       )}
-      {listRows.length === 0 && unfilteredCount === 0 && (
+      {listRows.length === 0 && unfilteredCount === 0 && Object.keys(done).length > 0 && (
+        <div className="text-center text-stone-400 text-sm py-10">
+          Niets meer te halen in dit bereik — alles is al verwerkt.
+        </div>
+      )}
+      {listRows.length === 0 && unfilteredCount === 0 && Object.keys(done).length === 0 && (
         <div className="text-center text-stone-400 text-sm py-10">
           Stel eerst een weekmenu samen; de ingrediënten verschijnen dan hier automatisch.
-        </div>
-      )}
-
-      {listRows.length > 0 && doneItems > 0 && (
-        <div className="mb-2">
-          <button className="chip" onClick={() => setShowChecked((v) => !v)}>
-            {t("{n} afgevinkt · {actie} ▾", { n: doneItems, actie: showChecked ? t("verberg") : t("toon") })}
-          </button>
-        </div>
-      )}
-
-      {listRows.length > 0 && visibleRows.length === 0 && (
-        <div className="bg-white rounded-xl shadow-sm text-center text-stone-400 text-sm py-8">
-          Alles afgevinkt — toon de rijen met de chip hierboven.
         </div>
       )}
 
@@ -228,7 +219,7 @@ export function createShoppingTab(ctx) {
         </p>
       )}
 
-      {totalItems > 0 && (
+      {(totalItems > 0 || shopDone) && ( // #82: melding blijft ook zien als de lijst leeg is na verwerken
         <div className="mt-4">
           <div className="flex gap-2">
             <button
@@ -236,17 +227,6 @@ export function createShoppingTab(ctx) {
               className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm"
             >
               Verwerk update
-            </button>
-            <button
-              onClick={() => {
-                setChecked({});
-                setShopDone(false);
-                setHiddenChecked(false);
-                setShowChecked(false);
-              }}
-              className="py-2.5 px-4 border rounded-xl text-sm text-stone-500 hover:bg-white"
-            >
-              Vinkjes wissen
             </button>
           </div>
           {shopDone && (
