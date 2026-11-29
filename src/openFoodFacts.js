@@ -15,7 +15,22 @@
   const API_HOST = 'https://world.openfoodfacts.org';
   const IMG_PREFIX = 'https://images.openfoodfacts.org/images/products/';
   const USER_AGENT = 'WeekmenuApp/1.0 (offline-first PWA; productgegevens via Open Food Facts, CC BY-SA 3.0)';
-  const SEARCH_PAGE_SIZE = 8;
+  // ADR-034: 20 per pagina (was 8) + "Meer laden"-knop voor volgende pagina's
+  const SEARCH_PAGE_SIZE = 20;
+  // ADR-034: categorie-filter voor naam-zoekopdrachten (bv. "courgette" -> alleen groente,
+  // ipv maaltijden/soepen/sauzen met courgette). ids = OFF categories_tags (en:...).
+  const OFF_CATEGORIES = [
+    { id: '', label: 'alle categorieën' },
+    { id: 'en:vegetables', label: 'groente' },
+    { id: 'en:fruits', label: 'fruit' },
+    { id: 'en:meats', label: 'vlees' },
+    { id: 'en:fish-and-seafood', label: 'vis & zeevruchten' },
+    { id: 'en:dairy', label: 'zuivel & eieren' },
+    { id: 'en:breads', label: 'brood & graanproducten' },
+    { id: 'en:spreads', label: 'broodbeleg' },
+    { id: 'en:beverages', label: 'dranken' },
+    { id: 'en:snacks', label: 'snacks' },
+  ];
 
   function cleanEan(s) {
     return String(s == null ? '' : s).replace(/[\s-]/g, '');
@@ -36,10 +51,20 @@
   // met timeouts/429; alleen de v1-cgi-probe gaf correcte resultaten (zie #97-log: HTTP 200,
   // count=64, 8 appelstroop-resultaten). ts = cachebuster (#93).
   // searchUrlV2/searchUrlLegacy blijven als vergelijkings-probes beschikbaar.
-  function searchUrl(terms) {
+  // ADR-034: opts = { page, category }; page>1 -> &page=N; category uit OFF_CATEGORIES ->
+  // v1-CGI tag-params (tagtype_0=categories_tags&tag_contains_0=contains&tag_0=...)
+  function searchUrl(terms, opts) {
     const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
-    return API_HOST + '/cgi/search.pl?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
-      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
+    opts = opts || {};
+    let u = API_HOST + '/cgi/search.pl?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
+      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields;
+    const page = Math.max(1, parseInt(opts.page, 10) || 1);
+    if (page > 1) u += '&page=' + page;
+    const cat = typeof opts.category === 'string' ? opts.category.trim() : '';
+    if (cat && OFF_CATEGORIES.some((c) => c.id === cat)) {
+      u += '&tagtype_0=categories_tags&tag_contains_0=contains&tag_0=' + encodeURIComponent(cat);
+    }
+    return u + '&ts=' + Date.now();
   }
   // #97: v2 API met minimale params (de productie van #96) als vergelijkings-probe
   function searchUrlV2(terms) {
@@ -133,6 +158,31 @@
     if (!json || typeof json !== 'object' || !Array.isArray(json.products)) return [];
     return json.products.map(parseProduct).filter(Boolean).slice(0, SEARCH_PAGE_SIZE);
   }
+  // ADR-034: paginatie-meta uit een search-response ({ results, count, page })
+  function parseSearchMeta(json) {
+    const results = parseSearchResponse(json);
+    const count = json && Number.isFinite(Number(json.count)) ? Number(json.count) : results.length;
+    const page = json && Number.isFinite(Number(json.page)) ? Number(json.page) : 1;
+    return { results, count, page };
+  }
+  // ADR-034: exacte/prefix-treffers eerst (stabiel), zodat bv. "courgette" de groente zelf
+  // bovenaan zet ipv alleen maaltijden waarin courgette verwerkt is
+  function rankResults(results, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q || !Array.isArray(results)) return results;
+    const score = (r) => {
+      const n = String((r && r.fullName) || '').toLowerCase();
+      if (n === q) return 0;
+      if (n.indexOf(q) === 0) return 1;
+      const b = String((r && r.brand) || '').toLowerCase();
+      if (b === q || b.indexOf(q) === 0) return 2;
+      return 3;
+    };
+    return results
+      .map((r, i) => [r, i])
+      .sort((a, b) => score(a[0]) - score(b[0]) || a[1] - b[1])
+      .map((x) => x[0]);
+  }
 
   // JSON alleen via JSON.parse (nooit eval/new Function).
   // #87: géén User-Agent-header meesturen — browsers verbieden/strippen die via fetch
@@ -161,6 +211,12 @@
     const q = String(terms || '').trim();
     if (q.length < 2) return [];
     return parseSearchResponse(await fetchJson(searchUrl(q), fetchImpl));
+  }
+  // ADR-034: gepagineerde variant -> { results, count, page } (voor "Meer laden")
+  async function searchProductsPaged(terms, page, category, fetchImpl) {
+    const q = String(terms || '').trim();
+    if (q.length < 2) return { results: [], count: 0, page: 1 };
+    return parseSearchMeta(await fetchJson(searchUrl(q, { page: page, category: category }), fetchImpl));
   }
   async function searchProductsV2(terms, fetchImpl) {
     const q = String(terms || '').trim();
@@ -302,10 +358,10 @@
   }
 
   return {
-    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES,
+    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, OFF_CATEGORIES, DIAG_PROBES,
     cleanEan, isEan, isRestrictedEan8,
     productUrl, searchUrl, searchUrlV2, searchUrlLegacy, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
-    num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse,
-    fetchJson, lookupEan, searchProducts, searchProductsV2, searchProductsLegacy, downloadImage, runDiag,
+    num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse, parseSearchMeta, rankResults,
+    fetchJson, lookupEan, searchProducts, searchProductsPaged, searchProductsV2, searchProductsLegacy, downloadImage, runDiag,
   };
 });

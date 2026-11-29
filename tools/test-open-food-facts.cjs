@@ -168,6 +168,7 @@ function openProductCard(t, name) {
 async function main() {
   // ================= 1. module: exports & constanten =================
   check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlV2', 'searchUrlLegacy', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsV2', 'searchProductsLegacy', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
+  check('#ADR-034: module exporteert paginatie/categorie/ranking API + OFF_CATEGORIES', ['parseSearchMeta', 'rankResults', 'searchProductsPaged'].every((k) => typeof OFF[k] === 'function') && Array.isArray(OFF.OFF_CATEGORIES) && OFF.OFF_CATEGORIES.length >= 5 && OFF.OFF_CATEGORIES.some((c) => c.id === 'en:vegetables') && OFF.OFF_CATEGORIES[0].id === '');
   check('#48: API host-allowlist constanten', OFF.API_HOST === 'https://world.openfoodfacts.org' && OFF.IMG_PREFIX === 'https://images.openfoodfacts.org/images/products/');
   check('#48/#87: USER_AGENT-const nog geëxporteerd (documentatie), maar wordt NIET meer als header meegestuurd', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
 
@@ -229,8 +230,16 @@ async function main() {
     const res = await OFF.searchProducts('appelstroop', sf.f);
     check('#48/#97: searchProducts parseert resultatenlijst via /cgi/search.pl (v1 cgi, productie)', res.length === 2 && res[0].ean === '8718452304653' && (() => { const p = urlParts(sf.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop'; })());
     check('#48: searchProducts < 2 tekens -> [] zonder fetch', (await OFF.searchProducts('a', sf.f)).length === 0 && sf.calls.length === 1);
-    const big = await OFF.searchProducts('xy', async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ products: Array.from({ length: 20 }, (_, i) => ({ code: '1234567' + String(i).padStart(5, '0'), product_name: 'P' + i })) }) }));
+    const big = await OFF.searchProducts('xy', async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ products: Array.from({ length: 25 }, (_, i) => ({ code: '1234567' + String(i).padStart(5, '0'), product_name: 'P' + i })) }) }));
     check('#48: searchResults begrensd tot page_size (' + OFF.SEARCH_PAGE_SIZE + ')', big.length === OFF.SEARCH_PAGE_SIZE);
+    check('#ADR-034: SEARCH_PAGE_SIZE = 20 (was 8)', OFF.SEARCH_PAGE_SIZE === 20);
+    check('#ADR-034: searchUrl pagina 1 = geen page-param/tag, wel page_size=20', (() => { const sp = new URL(OFF.searchUrl('courgette')).searchParams; return sp.get('page_size') === '20' && sp.get('page') === null && sp.get('tag_0') === null; })());
+    check('#ADR-034: searchUrl met page+category -> &page=2 + v1-cgi tag-params (tag_0 uit allowlist)', (() => { const sp = new URL(OFF.searchUrl('courgette', { page: 2, category: 'en:vegetables' })).searchParams; return sp.get('page') === '2' && sp.get('tagtype_0') === 'categories_tags' && sp.get('tag_contains_0') === 'contains' && sp.get('tag_0') === 'en:vegetables'; })());
+    check('#ADR-034: searchUrl negeert onbekende categorie (geen tag_0)', (() => { const sp = new URL(OFF.searchUrl('x', { category: 'en:evil' })).searchParams; return sp.get('tag_0') === null; })());
+    let pagedUrl = '';
+    const paged = await OFF.searchProductsPaged('courgette', 2, 'en:vegetables', async (u) => { pagedUrl = String(u); return { ok: true, status: 200, text: async () => JSON.stringify({ count: 45, page: 2, products: [{ code: '3017620422003', product_name: 'Courgette', brands: 'Groente', nutriments: {} }] }) }; });
+    check('#ADR-034: searchProductsPaged -> { results, count, page } en page/tag_0 in de request-URL', paged.results.length === 1 && paged.results[0].fullName === 'Courgette' && paged.count === 45 && paged.page === 2 && (() => { const sp = new URL(pagedUrl).searchParams; return sp.get('page') === '2' && sp.get('tag_0') === 'en:vegetables'; })());
+    check('#ADR-034: rankResults: exacte match eerst, dan prefix, dan overig (stabiel)', (() => { const r = OFF.rankResults([{ fullName: 'Geroosterde courgette' }, { fullName: 'Courgette soep' }, { fullName: 'Courgette' }, { fullName: 'X courgette' }], 'courgette').map((x) => x.fullName); return r[0] === 'Courgette' && r[1] === 'Courgette soep' && r[2] === 'Geroosterde courgette' && r[3] === 'X courgette'; })());
     const df = makeFakeFetch();
     const blob = await OFF.downloadImage(IMG, df.f, 400);
     check('#48: downloadImage vraagt de 400px-variant en geeft een blob', !!blob && blob.size === 4321 && df.calls[0].url === IMG.replace('.full.jpg', '.400.jpg'));
@@ -332,15 +341,20 @@ async function main() {
     check('#48 UI: zonder EAN: badge "geen EAN gekoppeld" + knop "EAN koppelen / zoeken"', h.indexOf('geen EAN gekoppeld') !== -1 && !!t.btnByText('EAN koppelen / zoeken'));
     check('#48 UI: bron/info-tekst in de kaart (Open Food Facts)', h.indexOf('Via Open Food Facts') !== -1);
 
-    // koppelen/zoeken-sheet openen (zoekveld vooringevuld met productnaam -> direct auto-zoek)
+    // koppelen/zoeken-sheet openen (zoekveld vooringevuld met productnaam, maar géén auto-zoek — ADR-034)
     t.btnByText('EAN koppelen / zoeken').props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
     check('#48 UI: sheet EAN koppelen / zoeken met productnaam + categorie', h.indexOf('EAN koppelen / zoeken') !== -1 && h.indexOf('appelstroop') !== -1 && h.indexOf('broodbeleg') !== -1);
-    check('#48 UI: EAN-invoerveld + scan-knop + zoekveld + bronvermelding onderaan', !!t.inputByPlaceholder('EAN invoeren') && !!t.btnByText('scan') && h.indexOf('of zoek op productnaam') !== -1 && h.indexOf('Bron: Open Food Facts') !== -1 && h.indexOf('CC BY-SA 3.0') !== -1);
-    check('#48 UI: bij openen direct automatische zoekopdracht op de productnaam (resultaten direct zichtbaar)', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && t.btnsByText('Kies').length === 2);
+    check('#48 UI: EAN-invoerveld + knop "Opzoeken" + scan-knop + zoekveld + knop "Zoeken" + categorie-select + bronvermelding', !!t.inputByPlaceholder('EAN invoeren') && !!t.btnByText('Opzoeken') && !!t.btnByText('scan') && !!t.btnByTitle('Zoek op productnaam bij Open Food Facts') && !!t.findNode((n) => n.type === 'select' && String(n.props.title || '') === 'Categorie-filter bij het ophalen') && h.indexOf('of zoek op productnaam') !== -1 && h.indexOf('Bron: Open Food Facts') !== -1 && h.indexOf('CC BY-SA 3.0') !== -1);
+    check('#ADR-034 UI: bij openen géén fetch en geen resultaten (geen auto-zoek meer)', ff.calls.length === 0 && t.btnsByText('Kies').length === 0);
+    // knop "Zoeken" start de zoekopdracht op de vooringevulde productnaam
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#48 UI: na klik op "Zoeken" -> resultaten direct zichtbaar', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && t.btnsByText('Kies').length === 2);
     const callsAtOpen = ff.calls.length;
-    check('#48/#97 UI: auto-zoek gaat naar /cgi/search.pl (v1 cgi) met search_terms=appelstroop (per query, no-store)', callsAtOpen >= 1 && (() => { const p = urlParts(ff.calls[callsAtOpen - 1].url); return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop' && ff.calls[callsAtOpen - 1].cache === 'no-store'; })());
+    check('#48/#97 UI: zoekopdracht via knop gaat naar /cgi/search.pl (v1 cgi) met search_terms=appelstroop, page_size=20, no-store', callsAtOpen >= 1 && (() => { const p = urlParts(ff.calls[callsAtOpen - 1].url); const sp = new URL(ff.calls[callsAtOpen - 1].url).searchParams; return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop' && sp.get('page_size') === '20' && ff.calls[callsAtOpen - 1].cache === 'no-store'; })());
 
     // scan zonder BarcodeDetector -> fallback-melding (handmatige invoer)
     t.btnByText('scan').props.onClick();
@@ -419,30 +433,36 @@ async function main() {
     await tick(); await tick(); await tick();
     check('#48 UI: onbekende EAN -> "EAN 8710400099999 niet gevonden bij Open Food Facts."', t.html().indexOf('EAN 8710400099999 niet gevonden bij Open Food Facts.') !== -1);
 
-    // zoeken op naam: geen resultaten -> melding; wel -> resultaten
+    // ADR-034: typen in het zoekveld vuurt géén request af; de knop "Zoeken" start de zoekopdracht
+    const zoekKnop = () => t.btnByTitle('Zoek op productnaam bij Open Food Facts');
     const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
+    const callsVoorTypen = ff.calls.length;
     qInput.props.onChange({ target: { value: 'xyzzyplugh' } });
+    await tick(); await tick();
+    check('#ADR-034 UI: typen in het zoekveld -> geen fetch', ff.calls.length === callsVoorTypen);
+    zoekKnop().props.onClick();
     await tick(); await tick(); await tick();
     check('#48 UI: lege zoekresultaten -> "Geen resultaten" melding', t.html().indexOf('Geen resultaten') !== -1);
-    const qInput2 = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
-    qInput2.props.onChange({ target: { value: 'appelstroop' } });
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'appelstroop' } });
+    zoekKnop().props.onClick();
     await tick(); await tick(); await tick();
-    check('#48 UI: zoeken op naam -> OFF-resultaten met Kies (merkloos basisproduct: generieke entries)', t.btnsByText('Kies').length === 2 && t.html().indexOf('Appelstroop (huismerk)') !== -1);
+    check('#48 UI: zoeken op naam via knop -> OFF-resultaten met Kies (merkloos basisproduct: generieke entries)', t.btnsByText('Kies').length === 2 && t.html().indexOf('Appelstroop (huismerk)') !== -1);
 
     // de naam werkt als filter: 'appel' -> alleen treffers met 'appel' in naam/merk (Cristaline valt af)
-    const qInput3 = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
-    qInput3.props.onChange({ target: { value: 'appel' } });
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'appel' } });
+    zoekKnop().props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
     check('#48 UI: zoekterm filtert op naam/merk ("appel" -> Jumbo Appelstroop, géén Cristaline)', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && h.indexOf('Cristaline') === -1 && t.btnsByText('Kies').length === 1);
 
     // verouderd antwoord (traag 'app'-request) wordt niet toegepast als de query inmiddels is gewijzigd
-    const qInput4 = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
-    qInput4.props.onChange({ target: { value: 'app' } });
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'app' } });
+    zoekKnop().props.onClick();
     await tick();
-    const qInput5 = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
-    qInput5.props.onChange({ target: { value: 'appelstroop' } });
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'appelstroop' } });
+    zoekKnop().props.onClick();
     await new Promise((r) => setTimeout(r, 60)); // trage 'app'-response is inmiddels binnen
+    await tick(); await tick();
     h = t.html();
     check('#48 UI: verouderd zoekantwoord van een andere query wordt genegeerd (geen Cristaline)', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && h.indexOf('Cristaline') === -1);
   }
@@ -452,7 +472,9 @@ async function main() {
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } }); // géén fetch in sandbox
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick(); // auto-zoek zonder fetch -> offline-melding
+    await tick(); await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: zoeken via knop; zonder fetch -> offline-melding
+    await tick(); await tick(); await tick();
     const eanInput = t.inputByPlaceholder('EAN invoeren');
     eanInput.props.onChange({ target: { value: '8718452304653' } });
     const eanInput2 = t.inputByPlaceholder('EAN invoeren');
@@ -469,7 +491,9 @@ async function main() {
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: f429, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick(); await tick(); // auto-zoek -> 429
+    await tick(); await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: 429 via knop-zoekopdracht
+    await tick(); await tick(); await tick(); await tick();
     check('#87 UI: HTTP 429 -> melding "Te veel aanroepen naar Open Food Facts (rate limit)…"', t.html().indexOf('Te veel aanroepen naar Open Food Facts (rate limit)') !== -1);
     check('#87 UI: bij 429 nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
   }
@@ -478,7 +502,9 @@ async function main() {
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: fFail, __OFF_RETRY_DELAYS_MS: [1, 1, 1], URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick(); await tick(); await tick(); await tick();
+    await tick(); await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: zoeken via knop
+    await tick(); await tick(); await tick();
     await new Promise((r) => setTimeout(r, 30)); // #91: retries (korte delays in test) afwachten
     await tick(); await tick();
     const h = t.html();
@@ -515,6 +541,8 @@ async function main() {
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: f429, URL: { createObjectURL: () => 'blob:d', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: fout via knop-zoekopdracht -> diagnose klapt open
     await tick(); await tick(); await tick(); await tick();
     let h = t.html();
     check('#89 UI: bij OFF-fout klapt diagnose automatisch open + rate-limit-melding', h.indexOf('Diagnose verbergen') !== -1 && h.indexOf('Te veel aanroepen naar Open Food Facts (rate limit)') !== -1);
@@ -544,10 +572,11 @@ async function main() {
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
     await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: call 1 = knop-zoekopdracht
     await new Promise((r) => setTimeout(r, 40)); // retry (5 ms) afwachten
     await tick(); await tick();
     let h = t.html();
-    check('#91 UI: auto-zoek faalt eerst (Failed to fetch) -> retry lukt -> resultaten, géén foutmelding', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && h.indexOf('Netwerkfout') === -1 && !!t.btnByText('Kies'));
+    check('#91 UI: zoekopdracht via knop faalt eerst (Failed to fetch) -> retry lukt -> resultaten, géén foutmelding', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && h.indexOf('Netwerkfout') === -1 && !!t.btnByText('Kies'));
     const eanInput = t.inputByPlaceholder('EAN invoeren');
     eanInput.props.onChange({ target: { value: '8718452304653' } });
     const eanInput2 = t.inputByPlaceholder('EAN invoeren');
@@ -565,10 +594,13 @@ async function main() {
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: ff.f, URL: { createObjectURL: () => 'blob:e', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick(); // auto-zoek 'appelstroop' -> 2 treffers
-    check('#93 UI: auto-zoek op productnaam -> 2 treffers met Kies', t.btnsByText('Kies').length === 2);
+    await tick(); await tick(); await tick();
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: 'appelstroop' via knop -> 2 treffers
+    await tick(); await tick(); await tick();
+    check('#93 UI: zoekopdracht via knop op productnaam -> 2 treffers met Kies', t.btnsByText('Kies').length === 2);
     const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
     qInput.props.onChange({ target: { value: 'xyzzyqq' } });
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: nieuwe zoekopdracht via knop
     await tick(); await tick(); await tick();
     const h = t.html();
     check('#93 UI: zoekterm zonder treffer -> "Geen resultaten" en géén ongerelateerde producten (geen fallback-lijst)', h.indexOf('Geen resultaten') !== -1 && h.indexOf('Jumbo Appelstroop 450 g') === -1 && t.btnsByText('Kies').length === 0);
@@ -583,6 +615,7 @@ async function main() {
     await tick(); await tick(); await tick();
     const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
     qInput.props.onChange({ target: { value: '8718452811878' } }); // EAN als zoekterm
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: via knop
     await tick(); await tick(); await tick();
     const lookupCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/product/8718452811878.json'; });
     const searchCall = ff.calls.some((c) => { const p = urlParts(c.url); return (p.path === '/api/v2/search' || p.path === '/cgi/search.pl') && p.q === '8718452811878'; });
@@ -604,9 +637,55 @@ async function main() {
     await tick(); await tick(); await tick();
     const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
     qInput.props.onChange({ target: { value: '8718452811878' } });
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: via knop
     await tick(); await tick(); await tick(); await tick();
     const h = t.html();
     check('#95 UI: EAN als zoekterm -> direct resultaat via product-endpoint ("Appelstroop" [8718452811878] met Kies)', h.indexOf('Appelstroop') !== -1 && h.indexOf('8718452811878') !== -1 && !!t.btnByText('Kies'));
+  }
+
+  // ================= 10g. ADR-034: paginatie via "Meer laden" + categorie-filter in het OFF-sheet =================
+  {
+    // fake fetch: met tag_0 -> 1 groente-resultaat; anders count=25, page 1 -> 20, page 2 -> 5 (namen bevatten de query ivm strikte filter #93)
+    const calls = [];
+    const pf = async (u) => {
+      calls.push(String(u));
+      const sp = new URL(String(u)).searchParams;
+      const page = Number(sp.get('page') || '1');
+      if (sp.get('tag_0')) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ count: 1, page: 1, products: [{ code: '3017620422003', product_name: 'Courgette', brands: 'Groente', nutriments: {} }] }), blob: async () => null };
+      }
+      const n = page === 1 ? 20 : 5;
+      const off = page === 1 ? 0 : 20;
+      return { ok: true, status: 200, text: async () => JSON.stringify({ count: 25, page, products: Array.from({ length: n }, (_, i) => ({ code: '9000000' + String(off + i).padStart(5, '0'), product_name: 'Appelstroop test ' + (off + i), nutriments: {} })) }), blob: async () => null };
+    };
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: pf, URL: { createObjectURL: () => 'blob:p', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    const catSel = () => t.findNode((n) => n.type === 'select' && String(n.props.title || '') === 'Categorie-filter bij het ophalen');
+    // categorie selecteren = alleen state-wijzig, nog geen fetch
+    const callsVoorCat = calls.length;
+    catSel().props.onChange({ target: { value: 'en:vegetables' } });
+    await tick();
+    check('#ADR-034 UI: categorie-select wijzigt state zonder fetch', calls.length === callsVoorCat);
+    // zoek "courgette" met categorie groente -> tag_0 in URL, alleen de groente zelf als resultaat
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'courgette' } });
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
+    await tick(); await tick(); await tick();
+    let h = t.html();
+    check('#ADR-034 UI: categorie groente -> v1-cgi tag-params in search-URL (tagtype_0=categories_tags, tag_0=en:vegetables)', (() => { const sp = new URL(calls[calls.length - 1]).searchParams; return sp.get('tag_0') === 'en:vegetables' && sp.get('tagtype_0') === 'categories_tags' && sp.get('search_terms') === 'courgette'; })());
+    check('#ADR-034 UI: categorie-filter -> alleen de groente zelf ("Courgette"), geen maaltijden/soepen/sauzen', h.indexOf('Courgette') !== -1 && t.btnsByText('Kies').length === 1);
+    // categorie resetten en zonder filter zoeken -> paginatie testen
+    catSel().props.onChange({ target: { value: '' } });
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'appelstroop' } });
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#ADR-034 UI: page 1 -> 20 resultaten + teller "20 van 25 resultaten" + knop "Meer laden"', t.btnsByText('Kies').length === 20 && h.indexOf('20 van 25 resultaten') !== -1 && !!t.btnByText('Meer laden'));
+    t.btnByText('Meer laden').props.onClick();
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#ADR-034 UI: "Meer laden" -> page=2-request, resultaten aangevuld tot 25 (dedupe per EAN), teller "25 van 25", knop weg', (() => { const sp = new URL(calls[calls.length - 1]).searchParams; return sp.get('page') === '2'; })() && t.btnsByText('Kies').length === 25 && h.indexOf('25 van 25 resultaten') !== -1 && !t.btnByText('Meer laden'));
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================

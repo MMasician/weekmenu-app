@@ -388,7 +388,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 export function createOffSheets(ctx) {
-  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchSoon, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
+  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -417,17 +417,40 @@ export function createOffSheets(ctx) {
                   onChange={(e) => setOffDraft((d) => ({ ...d, ean: e.target.value.replace(/[^\d]/g, ""), error: null }))}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void offLookup(offDraft.ean); } }}
                 />
+                {/* ADR-034: expliciete knop — EAN-lookup alleen op klik/Enter, niet per toetsaanslag */}
+                <button type="button" className="border rounded-lg px-3 text-sm whitespace-nowrap" disabled={offDraft.loading} onClick={() => void offLookup(offDraft.ean)}>
+                  {t("Opzoeken")}
+                </button>
                 <button type="button" className="border rounded-lg px-3 text-sm whitespace-nowrap" onClick={() => void offScan()} disabled={offScanning}>
                   {offScanning ? t("Scannen…") : "📷 " + t("scan")}
                 </button>
               </div>
               <div className="text-xs text-stone-500 mt-3 mb-1">{t("of zoek op productnaam")}</div>
-              <input
-                className="w-full border rounded-lg px-2 py-1.5 text-sm"
-                autoCapitalize="none"
-                value={offDraft.q}
-                onChange={(e) => offSearchSoon(e.target.value)}
-              />
+              <div className="flex gap-2">
+                <input
+                  className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm"
+                  autoCapitalize="none"
+                  value={offDraft.q}
+                  title={t("Zoek op productnaam bij Open Food Facts")}
+                  onChange={(e) => setOffDraft((d) => ({ ...d, q: e.target.value, results: [], count: 0, page: 1, error: null }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void offSearch(offDraft.q); } }}
+                />
+                {/* ADR-034: expliciete knop — naam-zoekopdracht alleen op klik/Enter, niet per letter */}
+                <button type="button" className="border rounded-lg px-3 text-sm whitespace-nowrap" title={t("Zoek op productnaam bij Open Food Facts")} disabled={offDraft.loading || String(offDraft.q || "").trim().length < 2} onClick={() => void offSearch(offDraft.q)}>
+                  {t("Zoeken")}
+                </button>
+              </div>
+              {/* ADR-034: categorie-filter (bv. "groente" bij "courgette": geen maaltijden/soepen/sauzen meer) */}
+              <select
+                className="w-full border rounded-lg px-2 py-1.5 text-sm mt-2"
+                title={t("Categorie-filter bij het ophalen")}
+                value={offDraft.cat || ""}
+                onChange={(e) => setOffDraft((d) => ({ ...d, cat: e.target.value, results: [], count: 0, page: 1, error: null }))}
+              >
+                {(OFF && OFF.OFF_CATEGORIES ? OFF.OFF_CATEGORIES : [{ id: "", label: "alle categorieën" }]).map((c) => (
+                  <option key={c.id || "__all"} value={c.id}>{t(c.label)}</option>
+                ))}
+              </select>
               {offDraft.restricted && (
                 <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2">
                   {t("EAN-8 (20–29) is niet uniek (restricted circulation, o.a. Lidl): alle matches worden getoond ter desambiguatie.")}
@@ -467,6 +490,17 @@ export function createOffSheets(ctx) {
                   </div>
                 )}
               </div>
+              {offDraft.count > 0 && (
+                <div className="flex items-center mt-3 mb-1">
+                  <span className="text-[11px] text-stone-500">{t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })}</span>
+                  {/* ADR-034: "Meer laden" laadt de volgende pagina bij (was: max 8 resultaten) */}
+                  {offDraft.results.length < offDraft.count && (
+                    <button type="button" className="chip ml-auto" disabled={offDraft.loading || offDraft.loadingMore} onClick={() => void offSearchMore()}>
+                      {offDraft.loadingMore ? t("Laden…") : t("Meer laden")}
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="flex flex-col gap-1.5 mt-2">
                 {offDraft.results.map((r) => (
                   <div key={r.ean} className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2">

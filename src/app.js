@@ -180,7 +180,8 @@ function useAppStore() {
   const [prodImgs, setProdImgs] = useState({}); // ean -> objectURL (OFF-foto uit de gedeelde image-store, #60)
   const [offLinkFor, setOffLinkFor] = useState(null); // product-id met open koppelen/zoeken-sheet
   const [offDetailFor, setOffDetailFor] = useState(null); // product-id met open product-detail-sheet (EAN gekoppeld)
-  const [offDraft, setOffDraft] = useState({ ean: "", q: "", results: [], loading: false, error: null, restricted: false }); // werkstate koppelen/zoeken-sheet
+  // ADR-034: page/count/cat/loadingMore = paginatie + categorie-filter van de OFF-zoekopdracht
+  const [offDraft, setOffDraft] = useState({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false }); // werkstate koppelen/zoeken-sheet
   const [offScanning, setOffScanning] = useState(false); // barcode-scanner actief (indien ondersteund)
   const [offDiag, setOffDiag] = useState([]); // #89: diagnoseresultaten in het OFF-sheet (sessie-only, niet gepersisteerd)
   const [offDiagOpen, setOffDiagOpen] = useState(false); // #89: diagnose-paneel open?
@@ -490,8 +491,9 @@ function useAppStore() {
     if (!p) return;
     setOffDetailFor(null);
     setOffLinkFor(pid);
-    setOffDraft({ ean: "", q: p.name || "", results: [], loading: false, error: null, restricted: false });
-    void offSearch(p.name); // zoekveld is vooringevuld met de productnaam -> direct resultaten tonen
+    // ADR-034: zoekveld wordt vooringevuld met de productnaam, maar er wordt NIET automatisch
+    // opgehaald (geen request per letter) — de gebruiker start de zoekopdracht met de knop "Zoeken"
+    setOffDraft({ ean: "", q: p.name || "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false });
   }
   function openOffDetail(pid) {
     const p = pid && prodById[pid];
@@ -550,12 +552,18 @@ function useAppStore() {
     setOffDiagOpen(true);
     setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
   }
-  async function offSearch(q) {
+  // ADR-034: zoeken start alleen via een expliciete knop (of Enter) — geen request per letter.
+  // opts.append=true -> volgende pagina bijladen ("Meer laden"), anders pagina 1.
+  async function offSearch(q, opts) {
     if (!OFF) return;
+    opts = opts || {};
     const query = String(q || "").trim();
-    setOffDraft((d) => ({ ...d, q: query }));
+    const cat = typeof opts.cat === "string" ? opts.cat : String(offDraft.cat || "");
+    const append = !!opts.append;
+    const page = append ? Math.max(1, Number(offDraft.page) || 1) + 1 : 1;
+    setOffDraft((d) => ({ ...d, q: query, cat, loading: append ? d.loading : true, loadingMore: append, error: null }));
     if (query.length < 2) {
-      setOffDraft((d) => ({ ...d, results: [], error: null, loading: false }));
+      setOffDraft((d) => ({ ...d, results: [], count: 0, page: 1, error: null, loading: false, loadingMore: false }));
       return;
     }
     // #95: een valide EAN in het zoekveld -> direct product-lookup (dat endpoint werkt bewezen)
@@ -566,22 +574,28 @@ function useAppStore() {
     const mySeq = ++offReqSeq;
     let lastErr = null;
     for (let attempt = 0; attempt <= OFF_RETRY_DELAYS_MS.length; attempt++) {
-      if (mySeq !== offReqSeq) return; // bij elke letter een nieuw request: alleen het nieuwste wordt toegepast
+      if (mySeq !== offReqSeq) return; // alleen de nieuwste request wordt toegepast
       if (attempt > 0) {
-        setOffDraft((d) => (d.q === query ? { ...d, loading: true, error: null } : d));
+        setOffDraft((d) => (d.q === query ? { ...d, loading: true, loadingMore: append, error: null } : d));
         await waitMs(OFF_RETRY_DELAYS_MS[attempt - 1]); // #91: even wachten, dan opnieuw proberen
         if (mySeq !== offReqSeq) return;
       }
-      setOffDraft((d) => ({ ...d, loading: true, error: null }));
+      setOffDraft((d) => ({ ...d, loading: true, loadingMore: append, error: null }));
       try {
-        const results = await OFF.searchProducts(query);
+        const meta = await OFF.searchProductsPaged(query, page, cat);
         setOffDraft((d) => {
-          if (d.q !== query) return d; // alleen het nieuwste query-antwoord toepassen
+          if (d.q !== query || d.cat !== cat) return d; // alleen het nieuwste query-antwoord toepassen
           // #93: strikte filter op naam/merk/EAN — resultaten zijn altijd gebaseerd op de zoektekst;
-          // bij geen treffer "Geen resultaten" (geen fallback naar de ongerelateerde OFF-lijst)
+          // bij geen treffer "Geen resultaten" (geen fallback naar de ongerelateerde OFF-lijst).
+          // ADR-034: rankResults zet exacte/prefix-treffers bovenaan (bv. "courgette" = de groente zelf)
           const ql = query.toLowerCase();
-          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""} ${r.ean || ""}`.toLowerCase().includes(ql));
-          return { ...d, loading: false, results: gefilterd, error: gefilterd.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
+          const gefilterd = OFF.rankResults(meta.results.filter((r) => `${r.fullName || ""} ${r.brand || ""} ${r.ean || ""}`.toLowerCase().includes(ql)), query);
+          let results = gefilterd;
+          if (append) {
+            const seen = new Set(d.results.map((r) => r.ean));
+            results = [...d.results, ...gefilterd.filter((r) => !seen.has(r.ean))]; // dedupe per EAN
+          }
+          return { ...d, loading: false, loadingMore: false, results, count: meta.count, page, error: results.length ? null : t("Geen resultaten — probeer een andere term, categorie of voer de EAN in.") };
         });
         return;
       } catch (err) {
@@ -590,14 +604,14 @@ function useAppStore() {
       }
     }
     setOffDiagOpen(true);
-    setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
+    setOffDraft((d) => (d.q === query && d.cat === cat ? { ...d, loading: false, loadingMore: false, error: offErrMsg(lastErr) } : d));
   }
-  // #95: debounce op de zoekinput — per letter niet meteen een request (+retries) afvuren (minder 429)
-  let offSearchTimer = null;
-  function offSearchSoon(q) {
-    if (typeof setTimeout !== "function") { void offSearch(q); return; }
-    if (offSearchTimer) clearTimeout(offSearchTimer);
-    offSearchTimer = setTimeout(() => { offSearchTimer = null; void offSearch(q); }, 350);
+  // ADR-034: "Meer laden" — volgende pagina van de huidige zoekopdracht bijladen
+  function offSearchMore() {
+    if (!OFF) return;
+    const q = String(offDraft.q || "").trim();
+    if (q.length < 2) return;
+    void offSearch(q, { append: true, cat: offDraft.cat });
   }
   // #89: diagnose-probe draaien (testknop in het OFF-sheet); resultaat als logregel bovenaan de lijst
   async function runOffDiag(kind) {
@@ -679,7 +693,7 @@ function useAppStore() {
     await saveOffImage(prod.ean, imageUrl);
     setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl } : x)));
     setOffLinkFor(null);
-    setOffDraft({ ean: "", q: "", results: [], loading: false, error: null, restricted: false });
+    setOffDraft({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false });
     setPnToast({ msg: t("Product gekoppeld aan Open Food Facts: {naam}", { naam: prod.fullName || p.name }), canUndo: false });
   }
   async function offRefresh(pid) {
@@ -1906,7 +1920,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearOffDiag, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchSoon, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, runOffDiag, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearOffDiag, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, runOffDiag, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2843,6 +2857,25 @@ module.exports.default = {
   "Zoeken…": "Zoeken…",
   "Geen resultaten — probeer een andere term of voer de EAN in.": "Geen resultaten — probeer een andere term of voer de EAN in.",
   "Geen geldige EAN (8, 12 of 13 cijfers).": "Geen geldige EAN (8, 12 of 13 cijfers).",
+  // ADR-034: knoppen ipv auto-zoek per letter, paginatie ("Meer laden"), categorie-filter
+  "Opzoeken": "Opzoeken",
+  "Zoeken": "Zoeken",
+  "Meer laden": "Meer laden",
+  "Laden…": "Laden…",
+  "{n} van {total} resultaten": "{n} van {total} resultaten",
+  "Zoek op productnaam bij Open Food Facts": "Zoek op productnaam bij Open Food Facts",
+  "Categorie-filter bij het ophalen": "Categorie-filter bij het ophalen",
+  "Geen resultaten — probeer een andere term, categorie of voer de EAN in.": "Geen resultaten — probeer een andere term, categorie of voer de EAN in.",
+  "alle categorieën": "alle categorieën",
+  "groente": "groente",
+  "fruit": "fruit",
+  "vlees": "vlees",
+  "vis & zeevruchten": "vis & zeevruchten",
+  "zuivel & eieren": "zuivel & eieren",
+  "brood & graanproducten": "brood & graanproducten",
+  "broodbeleg": "broodbeleg",
+  "dranken": "dranken",
+  "snacks": "snacks",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} niet gevonden bij Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Ophalen mislukt (offline of rate limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.",
@@ -3313,6 +3346,25 @@ module.exports.default = {
   "Zoeken…": "Searching…",
   "Geen resultaten — probeer een andere term of voer de EAN in.": "No results — try another term or enter the EAN.",
   "Geen geldige EAN (8, 12 of 13 cijfers).": "Not a valid EAN (8, 12 or 13 digits).",
+  // ADR-034: buttons instead of auto-search per keystroke, pagination ("Load more"), category filter
+  "Opzoeken": "Look up",
+  "Zoeken": "Search",
+  "Meer laden": "Load more",
+  "Laden…": "Loading…",
+  "{n} van {total} resultaten": "{n} of {total} results",
+  "Zoek op productnaam bij Open Food Facts": "Search by product name on Open Food Facts",
+  "Categorie-filter bij het ophalen": "Category filter when fetching",
+  "Geen resultaten — probeer een andere term, categorie of voer de EAN in.": "No results — try another term or category, or enter the EAN.",
+  "alle categorieën": "all categories",
+  "groente": "vegetables",
+  "fruit": "fruit",
+  "vlees": "meat",
+  "vis & zeevruchten": "fish & seafood",
+  "zuivel & eieren": "dairy & eggs",
+  "brood & graanproducten": "bread & cereal products",
+  "broodbeleg": "spreads",
+  "dranken": "beverages",
+  "snacks": "snacks",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} not found at Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Fetch failed (offline or rate limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scanning is not supported on this device — enter the EAN manually.",
@@ -3783,6 +3835,25 @@ module.exports.default = {
   "Zoeken…": "Recherche…",
   "Geen resultaten — probeer een andere term of voer de EAN in.": "Aucun résultat — essayez un autre terme ou saisissez l'EAN.",
   "Geen geldige EAN (8, 12 of 13 cijfers).": "EAN non valide (8, 12 ou 13 chiffres).",
+  // ADR-034 : boutons au lieu d'une recherche auto par frappe, pagination (« Charger plus »), filtre de catégorie
+  "Opzoeken": "Rechercher",
+  "Zoeken": "Rechercher",
+  "Meer laden": "Charger plus",
+  "Laden…": "Chargement…",
+  "{n} van {total} resultaten": "{n} sur {total} résultats",
+  "Zoek op productnaam bij Open Food Facts": "Rechercher par nom de produit sur Open Food Facts",
+  "Categorie-filter bij het ophalen": "Filtre de catégorie lors de la récupération",
+  "Geen resultaten — probeer een andere term, categorie of voer de EAN in.": "Aucun résultat — essayez un autre terme ou une autre catégorie, ou saisissez l'EAN.",
+  "alle categorieën": "toutes les catégories",
+  "groente": "légumes",
+  "fruit": "fruits",
+  "vlees": "viande",
+  "vis & zeevruchten": "poisson & fruits de mer",
+  "zuivel & eieren": "produits laitiers & œufs",
+  "brood & graanproducten": "pain & produits céréaliers",
+  "broodbeleg": "tartinables",
+  "dranken": "boissons",
+  "snacks": "snacks",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} introuvable sur Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Échec de la récupération (hors ligne ou limite de débit) : {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Le scan n'est pas pris en charge sur cet appareil — saisissez l'EAN manuellement.",
@@ -4253,6 +4324,25 @@ module.exports.default = {
   "Zoeken…": "Suchen…",
   "Geen resultaten — probeer een andere term of voer de EAN in.": "Keine Ergebnisse — versuchen Sie einen anderen Begriff oder geben Sie die EAN ein.",
   "Geen geldige EAN (8, 12 of 13 cijfers).": "Keine gültige EAN (8, 12 oder 13 Ziffern).",
+  // ADR-034: Schaltflächen statt Auto-Suche pro Tastendruck, Paginierung („Mehr laden“), Kategoriefilter
+  "Opzoeken": "Suchen",
+  "Zoeken": "Suchen",
+  "Meer laden": "Mehr laden",
+  "Laden…": "Laden…",
+  "{n} van {total} resultaten": "{n} von {total} Ergebnissen",
+  "Zoek op productnaam bij Open Food Facts": "Nach Produktname bei Open Food Facts suchen",
+  "Categorie-filter bij het ophalen": "Kategoriefilter beim Abrufen",
+  "Geen resultaten — probeer een andere term, categorie of voer de EAN in.": "Keine Ergebnisse — versuchen Sie einen anderen Begriff oder eine andere Kategorie oder geben Sie die EAN ein.",
+  "alle categorieën": "alle Kategorien",
+  "groente": "Gemüse",
+  "fruit": "Obst",
+  "vlees": "Fleisch",
+  "vis & zeevruchten": "Fisch & Meeresfrüchte",
+  "zuivel & eieren": "Milchprodukte & Eier",
+  "brood & graanproducten": "Brot & Getreideprodukte",
+  "broodbeleg": "Brotaufstriche",
+  "dranken": "Getränke",
+  "snacks": "Snacks",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} bei Open Food Facts nicht gefunden.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Abruf fehlgeschlagen (offline oder Rate-Limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scannen wird auf diesem Gerät nicht unterstützt — EAN manuell eingeben.",
@@ -4873,14 +4963,16 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 function createOffSheets(ctx) {
-  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchSoon, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
+  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
 
   const renderOffSheets = () => (
     /*#__PURE__*/React.createElement("div", null, linkProd && (
-        /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setOffLinkFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-lg font-bold" }, t("EAN koppelen / zoeken")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ml-auto text-stone-400", "onClick": () => setOffLinkFor(null) }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-3" }, t("voor \"{naam}\" ({cat})", { naam: linkProd.name, cat: linkProd.cat })), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("input", { "className": "flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm", "inputMode": "numeric", "autoCapitalize": "none", "placeholder": t("EAN invoeren…"), "title": t("Enter = opzoeken bij Open Food Facts"), "value": offDraft.ean, "onChange": (e) => setOffDraft((d) => ({ ...d, ean: e.target.value.replace(/[^\d]/g, ""), error: null })), "onKeyDown": (e) => { if (e.key === "Enter") { e.preventDefault(); void offLookup(offDraft.ean); } } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "border rounded-lg px-3 text-sm whitespace-nowrap", "onClick": () => void offScan(), "disabled": offScanning }, offScanning ? t("Scannen…") : "📷 " + t("scan"))), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mt-3 mb-1" }, t("of zoek op productnaam")), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 text-sm", "autoCapitalize": "none", "value": offDraft.q, "onChange": (e) => offSearchSoon(e.target.value) }), offDraft.restricted && (
+        /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setOffLinkFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-lg font-bold" }, t("EAN koppelen / zoeken")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ml-auto text-stone-400", "onClick": () => setOffLinkFor(null) }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-3" }, t("voor \"{naam}\" ({cat})", { naam: linkProd.name, cat: linkProd.cat })), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("input", { "className": "flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm", "inputMode": "numeric", "autoCapitalize": "none", "placeholder": t("EAN invoeren…"), "title": t("Enter = opzoeken bij Open Food Facts"), "value": offDraft.ean, "onChange": (e) => setOffDraft((d) => ({ ...d, ean: e.target.value.replace(/[^\d]/g, ""), error: null })), "onKeyDown": (e) => { if (e.key === "Enter") { e.preventDefault(); void offLookup(offDraft.ean); } } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "border rounded-lg px-3 text-sm whitespace-nowrap", "disabled": offDraft.loading, "onClick": () => void offLookup(offDraft.ean) }, t("Opzoeken")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "border rounded-lg px-3 text-sm whitespace-nowrap", "onClick": () => void offScan(), "disabled": offScanning }, offScanning ? t("Scannen…") : "📷 " + t("scan"))), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mt-3 mb-1" }, t("of zoek op productnaam")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("input", { "className": "flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm", "autoCapitalize": "none", "value": offDraft.q, "title": t("Zoek op productnaam bij Open Food Facts"), "onChange": (e) => setOffDraft((d) => ({ ...d, q: e.target.value, results: [], count: 0, page: 1, error: null })), "onKeyDown": (e) => { if (e.key === "Enter") { e.preventDefault(); void offSearch(offDraft.q); } } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "border rounded-lg px-3 text-sm whitespace-nowrap", "title": t("Zoek op productnaam bij Open Food Facts"), "disabled": offDraft.loading || String(offDraft.q || "").trim().length < 2, "onClick": () => void offSearch(offDraft.q) }, t("Zoeken"))), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 text-sm mt-2", "title": t("Categorie-filter bij het ophalen"), "value": offDraft.cat || "", "onChange": (e) => setOffDraft((d) => ({ ...d, cat: e.target.value, results: [], count: 0, page: 1, error: null })) }, (OFF && OFF.OFF_CATEGORIES ? OFF.OFF_CATEGORIES : [{ id: "", label: "alle categorieën" }]).map((c) => (
+                  /*#__PURE__*/React.createElement("option", { "key": c.id || "__all", "value": c.id }, t(c.label))
+                ))), offDraft.restricted && (
                 /*#__PURE__*/React.createElement("div", { "className": "rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2" }, t("EAN-8 (20–29) is niet uniek (restricted circulation, o.a. Lidl): alle matches worden getoond ter desambiguatie."))
               ), offDraft.loading && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-2" }, t("Zoeken…")), offDraft.error && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-red-600 mt-2" }, offDraft.error), offDraft.error && !offDraft.loading && (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1", "onClick": () => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q)) }, t("Probeer opnieuw"))
@@ -4892,7 +4984,11 @@ function createOffSheets(ctx) {
                           /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "text-[11px] break-words" }, /*#__PURE__*/React.createElement("span", { "className": r.ok ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold" }, r.ok ? "OK" : "FOUT"), " · ", r.at, r.status != null ? " · HTTP " + r.status : "", " · ", /*#__PURE__*/React.createElement("span", { "className": "font-medium" }, r.label), " — ", r.detail)
                         )), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1 self-start", "onClick": clearOffDiag }, t("Log wissen")))
                     ))
-                )), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
+                )), offDraft.count > 0 && (
+                /*#__PURE__*/React.createElement("div", { "className": "flex items-center mt-3 mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-[11px] text-stone-500" }, t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })), offDraft.results.length < offDraft.count && (
+                    /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip ml-auto", "disabled": offDraft.loading || offDraft.loadingMore, "onClick": () => void offSearchMore() }, offDraft.loadingMore ? t("Laden…") : t("Meer laden"))
+                  ))
+              ), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
                   /*#__PURE__*/React.createElement("div", { "key": r.ean, "className": "flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2" }, r.imageUrl ? (
                       /*#__PURE__*/React.createElement("img", { "src": r.imageUrl, "alt": "", "className": "w-10 h-10 rounded-lg object-cover shrink-0" })
                     ) : (
