@@ -49,7 +49,7 @@ module.exports.default = function App() {
                 /*#__PURE__*/React.createElement("span", { "className": "tabbadge", "title": t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems }) }, `${doneItems}/${totalItems}`)
               ))
           ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), mergeGroup && settingsViews.renderMergeSheet(), splitFor && settingsViews.renderSplitSheet(), offViews.renderOffSheets(), pnToast && (
-          /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" } }, __t("\\u27f2 Ongedaan maken")), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" } }, __t("\\u2715")))
+          /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" }, "title": t("Wijziging terugdraaien") }, __t("⟲ Ongedaan maken")), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" }, "title": t("Melding sluiten (wijziging blijft)") }, "✕"))
         ), tab === "menu" && menuViews.renderMenuTab(), tab === "recipes" && recipesViews.renderRecipesTab(), tab === "stock" && stockViews.renderStockTab(), tab === "shopping" && shoppingViews.renderShoppingTab(), tab === "settings" && settingsViews.renderSettingsTab(), tab === "settings" && settingsViews.renderDelenSheets(), tab === "menu" && dateSheetOpen && menuViews.renderDateSheet(), tab === "menu" && rulesSheetOpen && menuViews.renderRulesSheet(), tab === "menu" && deviationKey && menuViews.renderDeviationSheet()))
   );
 }
@@ -291,6 +291,11 @@ function useAppStore() {
   useEffect(() => {
     weekEntries.forEach((e) => { if (e && e.id) void ensureDishFoto(e.id); });
   }, [weekEntries]);
+  // #84: thumbnails in de receptenlijst laden (foto per gerecht uit de lokale image-store)
+  useEffect(() => {
+    if (!GF) return;
+    recipes.forEach((r) => { if (r && r.id) void ensureDishFoto(r.id); });
+  }, [recipes]);
   const weekEnd = addDays(weekStart, 6);
   const weekLabel = `${fmtShort(weekStart)} – ${fmtShort(weekEnd)} ${weekEnd.getFullYear()}`;
   const calAnchor = addDays(weekStart, 3); // kalender toont de maand rond het midden van de getoonde week
@@ -482,6 +487,17 @@ function useAppStore() {
     setOffDetailFor(pid);
     void ensureProdFoto(p.ean);
   }
+  // #84: OFF-foutmelding distingueert offline vs netwerkfout ("Failed to fetch")
+  function offErrMsg(err) {
+    const m = err && err.message ? String(err.message) : String(err);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return t("Je bent offline — ophalen via Open Food Facts lukt alleen met internet.");
+    }
+    if (m === "Failed to fetch") {
+      return t("Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.", { fout: m });
+    }
+    return t("Ophalen mislukt (offline of rate limit): {fout}", { fout: m });
+  }
   async function offLookup(ean) {
     if (!OFF) return;
     const code = OFF.cleanEan(ean);
@@ -500,7 +516,7 @@ function useAppStore() {
         setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results: prod ? [prod] : [], restricted: false, error: prod ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d));
       }
     } catch (err) {
-      setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }) } : d));
+      setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
   }
   async function offSearch(q) {
@@ -523,7 +539,7 @@ function useAppStore() {
         return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
       });
     } catch (err) {
-      setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }) } : d));
+      setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
   }
   async function offScan() {
@@ -600,7 +616,7 @@ function useAppStore() {
       setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl } : x)));
       setPnToast({ msg: t("Waarden opgehaald en lokaal opgeslagen."), canUndo: false });
     } catch (err) {
-      setPnToast({ msg: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }), canUndo: false });
+      setPnToast({ msg: offErrMsg(err), canUndo: false });
     }
   }
   async function offUnlink(pid) {
@@ -2509,7 +2525,6 @@ module.exports.default = {
   "Eenheid van de inhoud": "Eenheid van de inhoud",
   "Eenheid van het product": "Eenheid van het product",
   "Eetpatroon": "Eetpatroon",
-  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten).": "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten).",
   "Eters & supermarkten → Instellingen": "Eters & supermarkten → Instellingen",
   "Exporteren": "Exporteren",
   "Extra's": "Extra's",
@@ -2644,7 +2659,6 @@ module.exports.default = {
   "Zoekopdracht wissen": "Zoekopdracht wissen",
   "\\u00d7": "\\u00d7",
   "\\u2715": "\\u2715",
-  "\\u27f2 Ongedaan maken": "\\u27f2 Ongedaan maken",
   "alle artikelen hebben een winkelvoorkeur voor een andere supermarkt": "alle artikelen hebben een winkelvoorkeur voor een andere supermarkt",
   "altijd": "altijd",
   "bijv. 500": "bijv. 500",
@@ -2801,6 +2815,16 @@ module.exports.default = {
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.",
   "Niets meer te halen in dit bereik — alles is al verwerkt.": "Niets meer te halen in dit bereik — alles is al verwerkt.",
+  "Wijziging terugdraaien": "Wijziging terugdraaien",
+  "Melding sluiten (wijziging blijft)": "Melding sluiten (wijziging blijft)",
+  "Samenvoegen… ({n})": "Samenvoegen… ({n})",
+  "Producten zonder categorie (overig)": "Producten zonder categorie (overig)",
+  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan \"Samenvoegen…\" — jij kiest de kanjer en de per-recept tags.",
+  "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.",
+  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.",
+  "Probeer opnieuw": "Probeer opnieuw",
+  "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.",
+  "Categorie van dit product": "Categorie van dit product",
 };
 
 },
@@ -2894,7 +2918,6 @@ module.exports.default = {
   "Eenheid van de inhoud": "Unit of the contents",
   "Eenheid van het product": "Unit of the product",
   "Eetpatroon": "Eating pattern",
-  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten).": "Every ingredient, stock item and extra item is a product here with category, unit and optional supermarket preference. Click a name to edit it; ✕ removes the product from the catalog (links then fall back to free text — handy for typos).",
   "Eters & supermarkten \\u2192 Instellingen": "Eaters & supermarkets → Settings",
   "Eters & supermarkten → Instellingen": "Eaters & supermarkets → Settings",
   "Exporteren": "Export",
@@ -3076,7 +3099,6 @@ module.exports.default = {
   "\\u2713 Naam (A\\u2013Z)": "✓ Name (A–Z)",
   "\\u2715 Foto verwijderen": "✕ Remove photo",
   "\\u2796 Niets nieuws in dit bestand.": "🖶 Nothing new in this file.",
-  "\\u27f2 Ongedaan maken": "↲ Undo",
   "\\uff0b Ingredi\\u00ebnt toevoegen": "+ Add ingredient",
   "\\uff0b Locatie toevoegen": "+ Add location",
   "\\uff0b Product toevoegen": "+ Add product",
@@ -3246,6 +3268,16 @@ module.exports.default = {
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Checked items stay visible (struck through) until you press \"Process update\". Only then are they processed as fetched: stock is updated, the rows disappear from the list, and per dish in the week menu you see ✅/❗ whether everything is complete. Repeat this per supermarket.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "For vegetables/dairy you see the date they are needed (limited shelf life). Stock shortages automatically appear in the list — not checked, because you still have to buy them.",
   "Niets meer te halen in dit bereik — alles is al verwerkt.": "Nothing left to buy in this range — everything has already been processed.",
+  "Wijziging terugdraaien": "Undo change",
+  "Melding sluiten (wijziging blijft)": "Close message (change stays)",
+  "Samenvoegen… ({n})": "Merge… ({n})",
+  "Producten zonder categorie (overig)": "Products without category (other)",
+  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Every ingredient, stock product and extra item is a product here with category, unit and optional preferred supermarket. Click a name to edit (you can also split there); ✕ deletes the product (links fall back to free text). Merge: turn on ☑ Select, tick ≥ 2 products, then \"Merge…\" — you choose the keeper and the per-recipe tags.",
+  "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "You are offline — fetching via Open Food Facts only works with internet.",
+  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Network error (offline or blocked): {fout} — check your internet connection. Running the app via file://? Use a local web server instead.",
+  "Probeer opnieuw": "Try again",
+  "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is only reachable online; the rest of the app works offline.",
+  "Categorie van dit product": "Category of this product",
 };
 
 },
@@ -3339,7 +3371,6 @@ module.exports.default = {
   "Eenheid van de inhoud": "Unité du contenu",
   "Eenheid van het product": "Unité du produit",
   "Eetpatroon": "Rythme alimentaire",
-  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten).": "Chaque ingrédient, produit de stock et article supplémentaire est ici un produit avec sa catégorie, son unité et son supermarché préféré facultatif. Cliquez sur un nom pour le modifier ; ✕ supprime le produit du catalogue (les liens retombent alors sur du texte libre — pratique en cas de faute de frappe).",
   "Eters & supermarkten \\u2192 Instellingen": "Convives & supermarchés → Réglages",
   "Eters & supermarkten → Instellingen": "Convives & supermarchés → Réglages",
   "Exporteren": "Exporter",
@@ -3521,7 +3552,6 @@ module.exports.default = {
   "\\u2713 Naam (A\\u2013Z)": "✓ Nom (A–Z)",
   "\\u2715 Foto verwijderen": "✕ Supprimer la photo",
   "\\u2796 Niets nieuws in dit bestand.": "🖶 Rien de nouveau dans ce fichier.",
-  "\\u27f2 Ongedaan maken": "↲ Annuler",
   "\\uff0b Ingredi\\u00ebnt toevoegen": "+ Ajouter un ingrédient",
   "\\uff0b Locatie toevoegen": "+ Ajouter un emplacement",
   "\\uff0b Product toevoegen": "+ Ajouter un produit",
@@ -3691,6 +3721,16 @@ module.exports.default = {
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Les articles cochés restent visibles (barrés) jusqu'à ce que vous cliquiez sur « Traiter la mise à jour ». Ce n'est qu'alors qu'ils sont traités comme achetés : le stock est mis à jour, les lignes disparaissent de la liste, et par plat dans le menu de la semaine vous voyez ✅/❗ si tout est complet. Répétez ceci par supermarché.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Pour les légumes/produits laitiers, vous voyez la date à laquelle ils sont nécessaires (durée de conservation limitée). Les manques de stock apparaissent automatiquement dans la liste — non cochés, car il faut encore les acheter.",
   "Niets meer te halen in dit bereik — alles is al verwerkt.": "Rien à acheter dans cette période — tout a déjà été traité.",
+  "Wijziging terugdraaien": "Annuler la modification",
+  "Melding sluiten (wijziging blijft)": "Fermer le message (la modification reste)",
+  "Samenvoegen… ({n})": "Fusionner… ({n})",
+  "Producten zonder categorie (overig)": "Produits sans catégorie (autre)",
+  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Chaque ingrédient, produit de stock et article extra est ici un produit avec catégorie, unité et supermarché préféré facultatif. Cliquez sur un nom pour modifier (on peut aussi y scinder) ; ✕ supprime le produit (les liens retombent en texte libre). Fusionner : activez ☑ Sélectionner, cochez ≥ 2 produits, puis « Fusionner… » — vous choisissez le produit conservé et les étiquettes par recette.",
+  "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Vous êtes hors ligne — la récupération via Open Food Facts ne fonctionne qu'avec Internet.",
+  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Erreur réseau (hors ligne ou bloqué) : {fout} — vérifiez votre connexion Internet. L'app tourne via file:// ? Utilisez plutôt un serveur web local.",
+  "Probeer opnieuw": "Réessayer",
+  "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts n'est joignable qu'en ligne ; le reste de l'app fonctionne hors ligne.",
+  "Categorie van dit product": "Catégorie de ce produit",
 };
 
 },
@@ -3784,7 +3824,6 @@ module.exports.default = {
   "Eenheid van de inhoud": "Inhaltseinheit",
   "Eenheid van het product": "Produkteinheit",
   "Eetpatroon": "Essmuster",
-  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten).": "Jede Zutat, jeder Vorratsartikel und jeder Extraartikel ist hier ein Produkt mit Kategorie, Einheit und optionaler Supermarkt-Präferenz. Auf einen Namen klicken zum Ändern; ✕ entfernt das Produkt aus dem Katalog (Verknüpfungen fallen dann auf Freitext zurück — praktisch bei Tippfehlern).",
   "Eters & supermarkten \\u2192 Instellingen": "Personen & Supermärkte → Einstellungen",
   "Eters & supermarkten → Instellingen": "Personen & Supermärkte → Einstellungen",
   "Exporteren": "Exportieren",
@@ -3966,7 +4005,6 @@ module.exports.default = {
   "\\u2713 Naam (A\\u2013Z)": "✓ Name (A–Z)",
   "\\u2715 Foto verwijderen": "✕ Foto entfernen",
   "\\u2796 Niets nieuws in dit bestand.": "🖶 Nichts Neues in dieser Datei.",
-  "\\u27f2 Ongedaan maken": "↲ Rückgängig",
   "\\uff0b Ingredi\\u00ebnt toevoegen": "+ Zutat hinzufügen",
   "\\uff0b Locatie toevoegen": "+ Ort hinzufügen",
   "\\uff0b Product toevoegen": "+ Produkt hinzufügen",
@@ -4136,6 +4174,16 @@ module.exports.default = {
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Abgehakte Artikel bleiben eingeblendet (durchgestrichen), bis du „Verwerk update“ drückst. Erst dann werden sie als geholt verarbeitet: Der Vorrat wird aktualisiert, die Zeilen verschwinden aus der Liste, und pro Gericht im Wochenmenü siehst du ✅/❗, ob alles komplett ist. Das wiederholst du pro Supermarkt.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bei Gemüse/Milch siehst du das Datum, an dem es gebraucht wird (begrenzt haltbar). Fehlbestände aus dem Vorrat erscheinen automatisch in der Liste — nicht abgehakt, denn die musst du noch holen.",
   "Niets meer te halen in dit bereik — alles is al verwerkt.": "In diesem Bereich nichts mehr zu holen — alles ist bereits verarbeitet.",
+  "Wijziging terugdraaien": "Änderung rückgängig machen",
+  "Melding sluiten (wijziging blijft)": "Meldung schließen (Änderung bleibt)",
+  "Samenvoegen… ({n})": "Zusammenführen… ({n})",
+  "Producten zonder categorie (overig)": "Produkte ohne Kategorie (Sonstiges)",
+  "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Jede Zutat, jeder Vorratsartikel und jeder Extra-Artikel ist hier ein Produkt mit Kategorie, Einheit und optionalem Vorzugssupermarkt. Klicke auf einen Namen zum Bearbeiten (dort kann man auch teilen); ✕ löscht das Produkt (Verknüpfungen fallen auf Freitext zurück). Zusammenführen: ☑ Auswählen an, ≥ 2 Produkte markieren, dann „Zusammenführen…“ — du wählst das bleibende Produkt und die Tags pro Rezept.",
+  "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Du bist offline — Abrufen über Open Food Facts funktioniert nur mit Internet.",
+  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Netzwerkfehler (offline oder blockiert): {fout} — prüfe deine Internetverbindung. Läuft die App über file://? Nutze stattdessen einen lokalen Webserver.",
+  "Probeer opnieuw": "Erneut versuchen",
+  "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts ist nur online erreichbar; der Rest der App funktioniert offline.",
+  "Categorie van dit product": "Kategorie dieses Produkts",
 };
 
 },
@@ -4552,7 +4600,7 @@ function createSharedViews(ctx) {
     return (
       /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 bg-stone-50 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Naam")), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "value": prodEdit.name, "onChange": (e) => setProdEdit({ ...prodEdit, name: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Categorie")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.cat, "onChange": (e) => setProdEdit({ ...prodEdit, cat: e.target.value }) }, shopCats.map((c) => (/*#__PURE__*/React.createElement("option", { "key": c, "value": c }, c))), prodEdit.cat !== "overig" && !shopCats.includes(prodEdit.cat) && /*#__PURE__*/React.createElement("option", { "value": prodEdit.cat }, prodEdit.cat), /*#__PURE__*/React.createElement("option", { "value": "overig" }, __t("overig"))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Eenheid (standaard bij dit product)")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.unit || "", "onChange": (e) => setProdEdit({ ...prodEdit, unit: e.target.value || null }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u))))), /*#__PURE__*/React.createElement("div", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Voorkeurssupermarkt")), /*#__PURE__*/React.createElement("div", { "className": "filterrow", "style": { marginTop: ".25rem" } }, /*#__PURE__*/React.createElement("button", { "className": `chip${!prodEdit.market ? " on" : ""}`, "onClick": () => setProdEdit({ ...prodEdit, market: null }) }, __t("geen")), markets.map((m) => (
                 /*#__PURE__*/React.createElement("button", { "key": m.key, "className": `chip${prodEdit.market === m.key ? " on" : ""}`, "onClick": () => setProdEdit({ ...prodEdit, market: m.key }) }, marketChip(m.key))
-              ))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs relative" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Inhoud per verpakking")), infoBtn("pack", t("Per 1 {eenheid} = {inhoud} — de boodschappenlijst toont alleen hele verpakkingen.", { eenheid: prodEdit.unit || "verpakking", inhoud: `${prodEdit.packAmount || "…"} ${prodEdit.packUnit || "…"}` })), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "type": "number", "min": "0", "step": "any", "placeholder": __t("bijv. 500"), "value": prodEdit.packAmount || "", "onChange": (e) => setProdEdit({ ...prodEdit, packAmount: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Eenheid van de inhoud")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.packUnit || "", "onChange": (e) => setProdEdit({ ...prodEdit, packUnit: e.target.value }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u)))))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Timetag")), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 mt-0.5" }, /*#__PURE__*/React.createElement("input", { "className": "w-20 border rounded-lg px-2 py-1.5 text-sm", "type": "number", "min": "0", "max": "365", "step": "1", "value": prodEdit.timetagDraft ?? "0", "title": __t("Minimum aantal dagen tussen twee gebruiken van dit product in het weekmenu (0 = geen timetag, max 365)"), "onChange": (e) => setProdEdit({ ...prodEdit, timetagDraft: e.target.value }) }), /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("dagen")))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Tags")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mt-0.5" }, (prodEdit.tags || []).map((tg) => (
+              ))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs relative" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Inhoud per verpakking")), infoBtn("pack", t("Per 1 {eenheid} = {inhoud} — de boodschappenlijst toont alleen hele verpakkingen.", { eenheid: prodEdit.unit || "verpakking", inhoud: `${prodEdit.packAmount || "…"} ${prodEdit.packUnit || "…"}` })), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "type": "number", "min": "0", "step": "any", "placeholder": __t("bijv. 500"), "value": prodEdit.packAmount || "", "onChange": (e) => setProdEdit({ ...prodEdit, packAmount: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Eenheid van de inhoud")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.packUnit || "", "onChange": (e) => setProdEdit({ ...prodEdit, packUnit: e.target.value }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u)))))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Timetag")), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 mt-0.5" }, /*#__PURE__*/React.createElement("input", { "className": "w-20 border rounded-lg px-2 py-1.5 text-sm", "type": "number", "min": "0", "max": "365", "step": "1", "value": prodEdit.timetagDraft ?? "0", "title": __t("Minimum aantal dagen tussen twee gebruiken van dit product in het weekmenu (0 = geen timetag, max 365)"), "onChange": (e) => setProdEdit({ ...prodEdit, timetagDraft: e.target.value }) }), /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("dagen")))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Tags")), /*#__PURE__*/React.createElement("span", { "className": "chip ml-1", "title": __t("Categorie van dit product") }, prodEdit.cat), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mt-0.5" }, (prodEdit.tags || []).map((tg) => (
               /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": __t("Tag verwijderen"), "onClick": () => removeProdTag(tg) }, tg)
             ))), /*#__PURE__*/React.createElement("div", { "className": "tagadd" }, /*#__PURE__*/React.createElement("input", { "value": prodEdit.tagDraft || "", "autoCapitalize": "none", "list": "product-tags-list", "onChange": (e) => setProdEdit({ ...prodEdit, tagDraft: e.target.value }), "onKeyDown": (e) => { if (e.key === "Enter") { e.preventDefault(); addProdTag(); } } }), /*#__PURE__*/React.createElement("datalist", { "id": "product-tags-list" }, allProductTags.map((t) => (/*#__PURE__*/React.createElement("option", { "key": t, "value": t })))), /*#__PURE__*/React.createElement("button", { "onClick": addProdTag }, "+"))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t border-stone-100 text-xs" }, p.ean ? (
             /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold" }, t("EAN {ean}", { ean: p.ean })), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 rounded-full", "onClick": () => openOffDetail(p.id) }, t("Productgegevens")))
@@ -4684,13 +4732,15 @@ function createOffSheets(ctx) {
     /*#__PURE__*/React.createElement("div", null, linkProd && (
         /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setOffLinkFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-lg font-bold" }, t("EAN koppelen / zoeken")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ml-auto text-stone-400", "onClick": () => setOffLinkFor(null) }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-3" }, t("voor \"{naam}\" ({cat})", { naam: linkProd.name, cat: linkProd.cat })), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2" }, /*#__PURE__*/React.createElement("input", { "className": "flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm", "inputMode": "numeric", "autoCapitalize": "none", "placeholder": t("EAN invoeren…"), "title": t("Enter = opzoeken bij Open Food Facts"), "value": offDraft.ean, "onChange": (e) => setOffDraft((d) => ({ ...d, ean: e.target.value.replace(/[^\d]/g, ""), error: null })), "onKeyDown": (e) => { if (e.key === "Enter") { e.preventDefault(); void offLookup(offDraft.ean); } } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "border rounded-lg px-3 text-sm whitespace-nowrap", "onClick": () => void offScan(), "disabled": offScanning }, offScanning ? t("Scannen…") : "📷 " + t("scan"))), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mt-3 mb-1" }, t("of zoek op productnaam")), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 text-sm", "autoCapitalize": "none", "value": offDraft.q, "onChange": (e) => void offSearch(e.target.value) }), offDraft.restricted && (
                 /*#__PURE__*/React.createElement("div", { "className": "rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2" }, t("EAN-8 (20–29) is niet uniek (restricted circulation, o.a. Lidl): alle matches worden getoond ter desambiguatie."))
-              ), offDraft.loading && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-2" }, t("Zoeken…")), offDraft.error && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-red-600 mt-2" }, offDraft.error), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
+              ), offDraft.loading && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-2" }, t("Zoeken…")), offDraft.error && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-red-600 mt-2" }, offDraft.error), offDraft.error && !offDraft.loading && (
+                /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1", "onClick": () => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q)) }, t("Probeer opnieuw"))
+              ), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
                   /*#__PURE__*/React.createElement("div", { "key": r.ean, "className": "flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2" }, r.imageUrl ? (
                       /*#__PURE__*/React.createElement("img", { "src": r.imageUrl, "alt": "", "className": "w-10 h-10 rounded-lg object-cover shrink-0" })
                     ) : (
                       /*#__PURE__*/React.createElement("span", { "className": "w-10 h-10 rounded-lg bg-stone-200 flex items-center justify-center text-sm shrink-0" }, "📦")
                     ), /*#__PURE__*/React.createElement("div", { "className": "flex-1 min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold truncate" }, r.fullName), /*#__PURE__*/React.createElement("div", { "className": "text-[11px] text-stone-500 truncate" }, [r.brand, r.ean ? t("EAN {ean}", { ean: r.ean }) : null].filter(Boolean).join(" · "))), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "onClick": () => void offPick(r) }, t("Kies")))
-                ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-3" }, t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")))))
+                ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-3" }, t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400" }, t("Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.")))))
       ), detailProd && detailProd.ean && (
         /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setOffDetailFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-3" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-500 mr-1", "onClick": () => setOffDetailFor(null) }, "‹"), /*#__PURE__*/React.createElement("span", { "className": "text-lg font-bold" }, t("Productgegevens")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ml-auto text-stone-400", "onClick": () => setOffDetailFor(null) }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "relative mb-2" }, detailImg ? (
                   /*#__PURE__*/React.createElement("img", { "src": detailImg, "alt": "", "className": "w-full h-36 object-cover rounded-xl" })
@@ -4977,7 +5027,7 @@ function createRecipesTab(ctx) {
     const isEdit = editRecipe === r.id; // bewerkmodus via ✏️ (ADR-018)
     const lastKey = lastEaten[r.id] || null;
     return (
-      /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "bg-white rounded-xl shadow-sm overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "onClick": () => { setOpenRecipe(isOpen ? null : r.id); if (!isOpen) { setEditRecipe(null); void ensureDishFoto(r.id); } setTagDraft(""); }, "className": "flex-1 text-left min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between gap-2" }, /*#__PURE__*/React.createElement("span", { "className": "font-medium text-sm" }, r.name, inMenu && /*#__PURE__*/React.createElement("span", { "className": "ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full" }, __t("deze week")), (r.ingredients || []).filter(Boolean).length === 0 && (
+      /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "bg-white rounded-xl shadow-sm overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "onClick": () => { setOpenRecipe(isOpen ? null : r.id); if (!isOpen) { setEditRecipe(null); void ensureDishFoto(r.id); } setTagDraft(""); }, "className": "flex-1 text-left min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between gap-2" }, /*#__PURE__*/React.createElement("span", { "className": "font-medium text-sm flex items-center gap-2" }, dishImgs[r.id] && /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": "", "style": { width: "1.75rem", height: "1.75rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 } }), r.name, inMenu && /*#__PURE__*/React.createElement("span", { "className": "ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full" }, __t("deze week")), (r.ingredients || []).filter(Boolean).length === 0 && (
                   /*#__PURE__*/React.createElement("span", { "className": "ml-1.5 text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full" }, __t("geen ingredienten bekend"))
                 )), /*#__PURE__*/React.createElement("span", { "className": "text-stone-400 text-xs shrink-0" }, isOpen || isEdit ? "▴" : "▾")), /*#__PURE__*/React.createElement("div", { "className": "metarow" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((t) => (
                 /*#__PURE__*/React.createElement("span", { "key": t, "className": "tag" }, t)
@@ -5110,14 +5160,13 @@ function createStockTab(ctx) {
               /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100" }, items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
-                    const cat = (sp && sp.cat) || s.cat;
                     const mkt = (sp && sp.market) || s.market;
                     return (
                       /*#__PURE__*/React.createElement("div", { "key": s.i }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, s.pid ? (
                             /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("stock-" + s.i, s.pid) }, sp ? sp.name : s.name)
                           ) : (
                             s.name
-                          ), /*#__PURE__*/React.createElement("span", { "className": "block text-[10px] text-stone-400" }, cat)), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "text-orange-600" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing ? (
+                          )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "text-orange-600" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing ? (
                           /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Gewenste voorraad aanpassen") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": "w-6 text-center text-sm font-medium text-stone-700" }, s.want), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, 1) }, "+"))
                         ) : (
                           /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 whitespace-nowrap" }, `gewenst ${s.want}`)
@@ -5312,12 +5361,16 @@ function createSettingsTab(ctx) {
           /*#__PURE__*/React.createElement("div", { "key": l.id, "className": "flex gap-2 mb-2" }, /*#__PURE__*/React.createElement("input", { "value": l.label, "onChange": (e) => updateTakeawayLink(i, { label: e.target.value }), "placeholder": __t("Naam…"), "className": "w-32 border rounded-lg px-2 py-1.5 text-sm" }), /*#__PURE__*/React.createElement("input", { "value": l.url, "onChange": (e) => updateTakeawayLink(i, { url: e.target.value }), "placeholder": __t("URL…"), "className": "flex-1 border rounded-lg px-2 py-1.5 text-sm min-w-0" }), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: (settings.takeawayLinks || []).filter((_, j) => j !== i) }), "className": "text-stone-300 hover:text-red-500 text-sm px-1", "title": __t("Bestelsite verwijderen") }, "✕"))
         )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: [...(settings.takeawayLinks || []), { id: "tl-" + Date.now().toString(36), label: "Nieuwe bestelsite", url: "" }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Bestelsite toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "flex-1 flex items-center gap-2 text-left", "onClick": () => setCatOpen((o) => !o), "title": __t("Productcatalogus in-/uitklappen") }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-medium" }, __t("📦 Productcatalogus")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, products.length), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-xs text-stone-400" }, catOpen ? "▾" : "▸")), catOpen && (
             /*#__PURE__*/React.createElement("button", { "type": "button", "className": `chip${mergePickMode ? " on" : ""}`, "title": __t("Producten zelf selecteren om samen te voegen"), "onClick": () => setMergePickMode((m) => !m) }, __t("☑ Selecteer"))
-          ), infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten)."))), catOpen && (
+          ), catOpen && mergeSelect.length >= 2 && (
+            /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "title": __t("Geselecteerde producten samenvoegen"), "onClick": startMerge }, t("Samenvoegen… ({n})", { n: mergeSelect.length }))
+          ), infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags."))), catOpen && (
         /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "searchbar", "style": { boxShadow: "none" } }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": prodQuery, "placeholder": __t("Zoek product…"), "onChange": (e) => setProdQuery(e.target.value) }), prodQuery !== "" && (
             /*#__PURE__*/React.createElement("button", { "className": "sicon", "title": __t("Zoekopdracht wissen"), "onClick": () => setProdQuery("") }, "✕")
           )), /*#__PURE__*/React.createElement("div", { "className": "filterrow" }, shopCats.map((c) => (
             /*#__PURE__*/React.createElement("button", { "key": c, "type": "button", "className": `chip${catFilters.includes(c) ? " on" : ""}`, "onClick": () => setCatFilters((f) => (f.includes(c) ? f.filter((x) => x !== c) : [...f, c])) }, c)
-          ))), /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100 border border-stone-100 rounded-xl mt-2" }, filteredProducts.map((p) => (
+          )), !shopCats.includes("overig") && (
+            /*#__PURE__*/React.createElement("button", { "type": "button", "className": `chip${catFilters.includes("overig") ? " on" : ""}`, "title": __t("Producten zonder categorie (overig)"), "onClick": () => setCatFilters((f) => (f.includes("overig") ? f.filter((x) => x !== "overig") : [...f, "overig"])) }, __t("overig"))
+          )), /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100 border border-stone-100 rounded-xl mt-2" }, filteredProducts.map((p) => (
             /*#__PURE__*/React.createElement("div", { "key": p.id }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2" }, mergePickMode && (
                   /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": mergeSelect.includes(p.id), "onChange": () => toggleMergeSelect(p.id), "title": __t("Selecteer om samen te voegen") })
                 ), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("cat-" + p.id, p.id) }, p.name)), /*#__PURE__*/React.createElement("span", { "className": "chip" }, p.cat), p.unit && /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Standaardeenheid") }, p.unit), p.market && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(p.market)), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": __t("Aantal keer gebruikt") }, usageCount(p.id), __t("×")), /*#__PURE__*/React.createElement("button", { "className": "delbtn", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, "✕")), renderProductCard("cat-" + p.id))

@@ -180,8 +180,10 @@ async function main() {
     cardB.props.onClick();
     await tick(); await tick();
     let h = t.html();
-    const imgB = t.findAll((n) => n.type === "img" && String(n.props.src || "").indexOf("blob:fake-") !== -1)[0];
-    check("#60 UI: readonly met foto -> compacte 96px img, géén Vervangen/Verwijderen-knoppen (akkoord v2-02)", !!imgB && imgB.props.style && imgB.props.style.width === "96px" && h.indexOf("Vervangen") === -1 && h.indexOf("Foto verwijderen") === -1);
+    const imgB = t.findAll((n) => n.type === "img" && String(n.props.src || "").indexOf("blob:fake-") !== -1 && n.props.style && n.props.style.width === "96px")[0];
+    check("#60 UI: readonly met foto -> compacte 96px img, géén Vervangen/Verwijderen-knoppen (akkoord v2-02)", !!imgB && h.indexOf("Vervangen") === -1 && h.indexOf("Foto verwijderen") === -1);
+    const listThumb = t.findAll((n) => n.type === "img" && n.props.style && n.props.style.width === "1.75rem" && String(n.props.src || "").indexOf("blob:fake-") !== -1)[0];
+    check("#84 UI: receptenlijst toont thumbnail (1.75rem) naast de receptnaam als er een foto is", !!listThumb);
 
     // rA-kaart openen -> geen foto -> 'Foto toevoegen'
     const rowA = t.findAll((n) => n.type === "button" && JSON.stringify(n.children || []).indexOf("Gerecht A") !== -1)[0];

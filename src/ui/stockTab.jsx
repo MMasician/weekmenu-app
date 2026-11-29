@@ -76,7 +76,6 @@ export function createStockTab(ctx) {
                   {items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
-                    const cat = (sp && sp.cat) || s.cat;
                     const mkt = (sp && sp.market) || s.market;
                     return (
                       <div key={s.i}>
@@ -87,7 +86,6 @@ export function createStockTab(ctx) {
                           ) : (
                             s.name
                           )}
-                          <span className="block text-[10px] text-stone-400">{cat}</span>
                         </span>
                         <span className="flex items-center gap-1" title="Huidige voorraad">
                           <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpHave(s.i, -1)}>−</button>

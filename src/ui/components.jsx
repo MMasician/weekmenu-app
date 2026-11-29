@@ -108,6 +108,7 @@ export function createSharedViews(ctx) {
         </div>
         <div className="mt-2 text-xs">
           <span className="text-stone-500">Tags</span>
+          <span className="chip ml-1" title="Categorie van dit product">{prodEdit.cat}</span>
           <div className="flex flex-wrap gap-1 mt-0.5">
             {(prodEdit.tags || []).map((tg) => (
               <button key={tg} type="button" className="tag" title="Tag verwijderen" onClick={() => removeProdTag(tg)}>{tg}</button>
@@ -434,6 +435,9 @@ export function createOffSheets(ctx) {
               )}
               {offDraft.loading && <div className="text-xs text-stone-400 mt-2">{t("Zoeken…")}</div>}
               {offDraft.error && <div className="text-xs text-red-600 mt-2">{offDraft.error}</div>}
+              {offDraft.error && !offDraft.loading && (
+                <button type="button" className="chip mt-1" onClick={() => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q))}>{t("Probeer opnieuw")}</button>
+              )}
               <div className="flex flex-col gap-1.5 mt-2">
                 {offDraft.results.map((r) => (
                   <div key={r.ean} className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2">
@@ -451,6 +455,7 @@ export function createOffSheets(ctx) {
                 ))}
               </div>
               <div className="text-[10px] text-stone-400 mt-3">{t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")}</div>
+              <div className="text-[10px] text-stone-400">{t("Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.")}</div>
             </div>
           </div>
         </div>

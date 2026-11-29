@@ -223,6 +223,11 @@ export function useAppStore() {
   useEffect(() => {
     weekEntries.forEach((e) => { if (e && e.id) void ensureDishFoto(e.id); });
   }, [weekEntries]);
+  // #84: thumbnails in de receptenlijst laden (foto per gerecht uit de lokale image-store)
+  useEffect(() => {
+    if (!GF) return;
+    recipes.forEach((r) => { if (r && r.id) void ensureDishFoto(r.id); });
+  }, [recipes]);
   const weekEnd = addDays(weekStart, 6);
   const weekLabel = `${fmtShort(weekStart)} – ${fmtShort(weekEnd)} ${weekEnd.getFullYear()}`;
   const calAnchor = addDays(weekStart, 3); // kalender toont de maand rond het midden van de getoonde week
@@ -414,6 +419,17 @@ export function useAppStore() {
     setOffDetailFor(pid);
     void ensureProdFoto(p.ean);
   }
+  // #84: OFF-foutmelding distingueert offline vs netwerkfout ("Failed to fetch")
+  function offErrMsg(err) {
+    const m = err && err.message ? String(err.message) : String(err);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return t("Je bent offline — ophalen via Open Food Facts lukt alleen met internet.");
+    }
+    if (m === "Failed to fetch") {
+      return t("Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.", { fout: m });
+    }
+    return t("Ophalen mislukt (offline of rate limit): {fout}", { fout: m });
+  }
   async function offLookup(ean) {
     if (!OFF) return;
     const code = OFF.cleanEan(ean);
@@ -432,7 +448,7 @@ export function useAppStore() {
         setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results: prod ? [prod] : [], restricted: false, error: prod ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d));
       }
     } catch (err) {
-      setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }) } : d));
+      setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
   }
   async function offSearch(q) {
@@ -455,7 +471,7 @@ export function useAppStore() {
         return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
       });
     } catch (err) {
-      setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }) } : d));
+      setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
   }
   async function offScan() {
@@ -532,7 +548,7 @@ export function useAppStore() {
       setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl } : x)));
       setPnToast({ msg: t("Waarden opgehaald en lokaal opgeslagen."), canUndo: false });
     } catch (err) {
-      setPnToast({ msg: t("Ophalen mislukt (offline of rate limit): {fout}", { fout: err && err.message ? err.message : String(err) }), canUndo: false });
+      setPnToast({ msg: offErrMsg(err), canUndo: false });
     }
   }
   async function offUnlink(pid) {
