@@ -183,9 +183,6 @@ function useAppStore() {
   // ADR-034: page/count/cat/loadingMore = paginatie + categorie-filter van de OFF-zoekopdracht
   const [offDraft, setOffDraft] = useState({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false }); // werkstate koppelen/zoeken-sheet
   const [offScanning, setOffScanning] = useState(false); // barcode-scanner actief (indien ondersteund)
-  const [offDiag, setOffDiag] = useState([]); // #89: diagnoseresultaten in het OFF-sheet (sessie-only, niet gepersisteerd)
-  const [offDiagOpen, setOffDiagOpen] = useState(false); // #89: diagnose-paneel open?
-  const [offDiagBusy, setOffDiagBusy] = useState(false); // #89: er loopt een probe
   // #91: bij een netwerkfout ("Failed to fetch"/"geen response") automatisch opnieuw proberen met
   // oplopende wachttijd — de eerste cross-origin call vlak na openen van het sheet/app kan even
   // falen (bv. net na een service-worker-update), terwijl dezelfde call later wel lukt (#89-diagnose)
@@ -549,7 +546,6 @@ function useAppStore() {
         if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
       }
     }
-    setOffDiagOpen(true);
     setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
   }
   // ADR-034: zoeken start alleen via een expliciete knop (of Enter) — geen request per letter.
@@ -603,7 +599,6 @@ function useAppStore() {
         if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
       }
     }
-    setOffDiagOpen(true);
     setOffDraft((d) => (d.q === query && d.cat === cat ? { ...d, loading: false, loadingMore: false, error: offErrMsg(lastErr) } : d));
   }
   // ADR-034: "Meer laden" — volgende pagina van de huidige zoekopdracht bijladen
@@ -613,30 +608,7 @@ function useAppStore() {
     if (q.length < 2) return;
     void offSearch(q, { append: true, cat: offDraft.cat });
   }
-  // #89: diagnose-probe draaien (testknop in het OFF-sheet); resultaat als logregel bovenaan de lijst
-  async function runOffDiag(kind) {
-    if (!OFF) return;
-    setOffDiagBusy(true);
-    try {
-      const prod = offLinkFor ? products.find((p) => p.id === offLinkFor) : null;
-      const q = String(offDraft.q || (prod && prod.name) || "").trim();
-      // #91: foto-probes gebruiken een echte foto-URL (gekoppeld product of eerste zoekresultaat), geen test-URL
-      const imgUrl = (prod && prod.offImageUrl) || (offDraft.results && offDraft.results[0] && offDraft.results[0].imageUrl) || null;
-      const r = await OFF.runDiag(kind, { q, imgUrl, ean: offDraft.ean });
-      const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
-      setOffDiag((list) => [
-        { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
-        ...list,
-      ].slice(0, 30));
-      // #91: een geslaagde search-probe ververst meteen de resultaten (wist evt. een oude foutmelding)
-      if (r.ok && (kind === "fetch-search" || kind === "fetch-bare") && q.length >= 2) void offSearch(q);
-    } finally {
-      setOffDiagBusy(false);
-    }
-  }
-  function clearOffDiag() {
-    setOffDiag([]);
-  }
+  // ADR-035: diagnose-paneel (#89) verwijderd — niet meer nodig na ADR-034 (knoppen ipv per-letter requests)
   async function offScan() {
     // Barcode-scannen alleen als de browser BarcodeDetector + camera ondersteunt; anders handmatige EAN-invoer
     const BD = typeof globalThis !== "undefined" ? globalThis.BarcodeDetector : null;
@@ -685,16 +657,85 @@ function useAppStore() {
       });
     } catch (e) { /* foto niet beschikbaar -> alleen de URL bewaren */ }
   }
-  async function offPick(prod) {
+  // ADR-035: foto bij een product = foto van het VOORKEURproduct (hoofdlink `ean`)
+  function prodImgOf(pid) {
+    const p = pid && prodById[pid];
+    if (!p || !p.ean) return null;
+    return prodImgs[p.ean] || p.offImageUrl || null;
+  }
+  // ADR-035: offPick(prod) = hoofdlink (voorkeurproduct); offPick(prod, true) = als extra variant
+  // toevoegen (sheet blijft open om evt. meerdere varianten te koppelen). Bij een nieuwe hoofdlink
+  // schuift de oude hoofdlink door naar de varianten.
+  async function offPick(prod, asVariant) {
     const pid = offLinkFor;
     const p = pid && prodById[pid];
     if (!p || !prod || !prod.ean || !OFF) return;
-    const imageUrl = prod.imageUrl || p.offImageUrl || null;
+    const imageUrl = prod.imageUrl || null;
     await saveOffImage(prod.ean, imageUrl);
-    setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl } : x)));
+    if (asVariant || (p.ean && p.ean !== prod.ean)) {
+      setProducts((ps) => ps.map((x) => {
+        if (x.id !== pid) return x;
+        const variants = Array.isArray(x.variants) ? x.variants : [];
+        if (x.ean === prod.ean || variants.some((v) => v.ean === prod.ean) || variants.length >= 10) return x;
+        const v = { ean: prod.ean, fullName: prod.fullName || prod.ean, ...(prod.nutrition ? { nutrition: prod.nutrition } : {}), ...(imageUrl ? { offImageUrl: imageUrl } : {}) };
+        return { ...x, variants: [...variants, v] };
+      }));
+      setPnToast({ msg: t("Variant toegevoegd: {naam}", { naam: prod.fullName || prod.ean }), canUndo: false });
+      return; // sheet blijft open
+    }
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      let variants = (Array.isArray(x.variants) ? x.variants : []).filter((v) => v.ean !== prod.ean);
+      if (x.ean && x.ean !== prod.ean && !variants.some((v) => v.ean === x.ean)) {
+        variants = [...variants, { ean: x.ean, fullName: x.fullName || x.ean, ...(x.nutrition ? { nutrition: x.nutrition } : {}), ...(x.offImageUrl ? { offImageUrl: x.offImageUrl } : {}) }];
+      }
+      const next = { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl || x.offImageUrl || null };
+      if (variants.length) next.variants = variants; else delete next.variants;
+      return next;
+    }));
     setOffLinkFor(null);
     setOffDraft({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false });
     setPnToast({ msg: t("Product gekoppeld aan Open Food Facts: {naam}", { naam: prod.fullName || p.name }), canUndo: false });
+  }
+  // ADR-035: variant verwijderen (incl. gecachete foto)
+  async function offRemoveVariant(pid, ean) {
+    const p = pid && prodById[pid];
+    if (!p || !ean) return;
+    if (GF) { try { await GF.deleteProductImage(ean); } catch (e) { /* ignore */ } }
+    setProdImgs((m) => {
+      if (m[ean]) URL.revokeObjectURL(m[ean]);
+      const n = { ...m };
+      delete n[ean];
+      return n;
+    });
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const rest = (Array.isArray(x.variants) ? x.variants : []).filter((v) => v.ean !== ean);
+      const next = { ...x };
+      if (rest.length) next.variants = rest; else delete next.variants;
+      return next;
+    }));
+    setPnToast({ msg: t("Variant verwijderd."), canUndo: false });
+  }
+  // ADR-035: variant promoveren tot voorkeurproduct (oude hoofdlink wordt variant)
+  async function offPromoteVariant(pid, ean) {
+    const p = pid && prodById[pid];
+    if (!p || !ean || !Array.isArray(p.variants)) return;
+    const v = p.variants.find((x) => x.ean === ean);
+    if (!v) return;
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const rest = (x.variants || []).filter((y) => y.ean !== ean);
+      let variants = rest;
+      if (x.ean && x.ean !== ean) {
+        variants = [...rest, { ean: x.ean, fullName: x.fullName || x.ean, ...(x.nutrition ? { nutrition: x.nutrition } : {}), ...(x.offImageUrl ? { offImageUrl: x.offImageUrl } : {}) }];
+      }
+      const next = { ...x, ean: v.ean, fullName: v.fullName, ...(v.nutrition ? { nutrition: v.nutrition } : {}), ...(v.offImageUrl ? { offImageUrl: v.offImageUrl } : {}) };
+      if (variants.length) next.variants = variants; else delete next.variants;
+      return next;
+    }));
+    await ensureProdFoto(ean);
+    setPnToast({ msg: t("Nu het voorkeurproduct (foto bij de naam)."), canUndo: false });
   }
   async function offRefresh(pid) {
     const p = pid && prodById[pid];
@@ -717,14 +758,20 @@ function useAppStore() {
   async function offUnlink(pid) {
     const p = pid && prodById[pid];
     if (!p) return;
-    if (p.ean && GF) { try { await GF.deleteProductImage(p.ean); } catch (e) { /* ignore */ } }
+    // ADR-035: hoofdlink + alle varianten ontkoppelen (incl. gecachete foto's)
+    const eans = [p.ean, ...(Array.isArray(p.variants) ? p.variants.map((v) => v.ean) : [])].filter(Boolean);
+    if (GF) { for (const e of eans) { try { await GF.deleteProductImage(e); } catch (err) { /* ignore */ } } }
     setProdImgs((m) => {
-      if (p.ean && m[p.ean]) URL.revokeObjectURL(m[p.ean]);
       const n = { ...m };
-      if (p.ean) delete n[p.ean];
+      eans.forEach((e) => { if (n[e]) URL.revokeObjectURL(n[e]); delete n[e]; });
       return n;
     });
-    setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, ean: null, fullName: null, nutrition: null, offImageUrl: null } : x)));
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const next = { ...x, ean: null, fullName: null, nutrition: null, offImageUrl: null };
+      delete next.variants;
+      return next;
+    }));
     setOffDetailFor(null);
     setPnToast({ msg: t("Koppeling met Open Food Facts verwijderd."), canUndo: false });
   }
@@ -1920,7 +1967,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearOffDiag, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, runOffDiag, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2057,6 +2104,30 @@ function normalizeNutrition(n) {
   const servingSize = typeof n.servingSize === "string" && n.servingSize.trim() ? n.servingSize.trim().slice(0, 40) : null;
   return { per100, servingSize, perServing };
 }
+// ADR-035: één OFF-koppeling (EAN + fullName + optioneel nutrition/offImageUrl) valideren
+function normalizeOffLink(v) {
+  if (!v || typeof v !== "object") return null;
+  const ean = normalizeEan(v.ean);
+  const fullName = typeof v.fullName === "string" && v.fullName.trim() ? v.fullName.trim().slice(0, 160) : null;
+  if (!ean || !fullName) return null;
+  const nutrition = normalizeNutrition(v.nutrition);
+  const offImageUrl = typeof v.offImageUrl === "string" && v.offImageUrl.startsWith(OFF_IMG_PREFIX) ? v.offImageUrl.slice(0, 300) : null;
+  return { ean, fullName, ...(nutrition ? { nutrition } : {}), ...(offImageUrl ? { offImageUrl } : {}) };
+}
+// ADR-035: variantenlijst (meerdere EAN's/productnamen per product) — max 10, dedup per EAN,
+// en nooit gelijk aan de hoofd-EAN. De hoofdlink (`ean`) is het voorkeurproduct (foto bij de naam).
+function normalizeVariants(arr, mainEan) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set(mainEan ? [mainEan] : []);
+  const out = [];
+  for (const v of arr) {
+    const n = normalizeOffLink(v);
+    if (!n || seen.has(n.ean) || out.length >= 10) continue;
+    seen.add(n.ean);
+    out.push(n);
+  }
+  return out;
+}
 function normalizeProducts(arr) {
   const out = [];
   const seen = new Set();
@@ -2077,6 +2148,7 @@ function normalizeProducts(arr) {
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
       ...(typeof p.offImageUrl === "string" && p.offImageUrl.startsWith(OFF_IMG_PREFIX) ? { offImageUrl: p.offImageUrl.slice(0, 300) } : {}), // #48: OFF-foto-URL (allowlist-prefix)
+      ...(() => { const vs = normalizeVariants(p.variants, normalizeEan(p.ean)); return vs.length ? { variants: vs } : {}; })(), // ADR-035: extra gekoppelde varianten (EAN's/productnamen)
       ...(typeof p.updatedAt === "number" ? { updatedAt: p.updatedAt } : {}),
       ...(p.timetag != null ? { timetag: p.timetag } : {}), // #58: timetag bewaren (raw; genormaliseerd bij gebruik via TT)
     });
@@ -2876,6 +2948,18 @@ module.exports.default = {
   "broodbeleg": "broodbeleg",
   "dranken": "dranken",
   "snacks": "snacks",
+  // ADR-035: varianten per product, foto van voorkeurproduct in voorraad/boodschappen/catalogus, diagnose verwijderd
+  "+ variant": "+ variant",
+  "Als variant toevoegen": "Als variant toevoegen",
+  "Variant toegevoegd: {naam}": "Variant toegevoegd: {naam}",
+  "Variant verwijderd.": "Variant verwijderd.",
+  "Nu het voorkeurproduct (foto bij de naam).": "Nu het voorkeurproduct (foto bij de naam).",
+  "voorkeur": "voorkeur",
+  "Varianten": "Varianten",
+  "hoofd": "hoofd",
+  "hoofd maken": "hoofd maken",
+  "Variant verwijderen": "Variant verwijderen",
+  "Variant toevoegen / zoeken": "Variant toevoegen / zoeken",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} niet gevonden bij Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Ophalen mislukt (offline of rate limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.",
@@ -3365,6 +3449,18 @@ module.exports.default = {
   "broodbeleg": "spreads",
   "dranken": "beverages",
   "snacks": "snacks",
+  // ADR-035: variants per product, photo of preferred product in stock/shopping/catalog, diagnose removed
+  "+ variant": "+ variant",
+  "Als variant toevoegen": "Add as variant",
+  "Variant toegevoegd: {naam}": "Variant added: {naam}",
+  "Variant verwijderd.": "Variant removed.",
+  "Nu het voorkeurproduct (foto bij de naam).": "Now the preferred product (photo shown by the name).",
+  "voorkeur": "preferred",
+  "Varianten": "Variants",
+  "hoofd": "preferred",
+  "hoofd maken": "make preferred",
+  "Variant verwijderen": "Remove variant",
+  "Variant toevoegen / zoeken": "Add variant / search",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} not found at Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Fetch failed (offline or rate limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scanning is not supported on this device — enter the EAN manually.",
@@ -3854,6 +3950,18 @@ module.exports.default = {
   "broodbeleg": "tartinables",
   "dranken": "boissons",
   "snacks": "snacks",
+  // ADR-035 : variantes par produit, photo du produit préféré dans stock/courses/catalogue, diagnostic supprimé
+  "+ variant": "+ variante",
+  "Als variant toevoegen": "Ajouter comme variante",
+  "Variant toegevoegd: {naam}": "Variante ajoutée : {naam}",
+  "Variant verwijderd.": "Variante supprimée.",
+  "Nu het voorkeurproduct (foto bij de naam).": "Désormais le produit préféré (photo affichée près du nom).",
+  "voorkeur": "préféré",
+  "Varianten": "Variantes",
+  "hoofd": "principal",
+  "hoofd maken": "définir comme principal",
+  "Variant verwijderen": "Supprimer la variante",
+  "Variant toevoegen / zoeken": "Ajouter une variante / rechercher",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} introuvable sur Open Food Facts.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Échec de la récupération (hors ligne ou limite de débit) : {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Le scan n'est pas pris en charge sur cet appareil — saisissez l'EAN manuellement.",
@@ -4343,6 +4451,18 @@ module.exports.default = {
   "broodbeleg": "Brotaufstriche",
   "dranken": "Getränke",
   "snacks": "Snacks",
+  // ADR-035: Varianten pro Produkt, Foto des bevorzugten Produkts in Vorrat/Einkauf/Katalog, Diagnose entfernt
+  "+ variant": "+ Variante",
+  "Als variant toevoegen": "Als Variante hinzufügen",
+  "Variant toegevoegd: {naam}": "Variante hinzugefügt: {naam}",
+  "Variant verwijderd.": "Variante entfernt.",
+  "Nu het voorkeurproduct (foto bij de naam).": "Jetzt das bevorzugte Produkt (Foto am Namen).",
+  "voorkeur": "bevorzugt",
+  "Varianten": "Varianten",
+  "hoofd": "Haupt",
+  "hoofd maken": "zum Hauptprodukt machen",
+  "Variant verwijderen": "Variante entfernen",
+  "Variant toevoegen / zoeken": "Variante hinzufügen / suchen",
   "EAN {ean} niet gevonden bij Open Food Facts.": "EAN {ean} bei Open Food Facts nicht gefunden.",
   "Ophalen mislukt (offline of rate limit): {fout}": "Abruf fehlgeschlagen (offline oder Rate-Limit): {fout}",
   "Scannen wordt niet ondersteund op dit apparaat — voer de EAN handmatig in.": "Scannen wird auf diesem Gerät nicht unterstützt — EAN manuell eingeben.",
@@ -4963,7 +5083,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 function createOffSheets(ctx) {
-  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
+  const { offDetailFor, offDraft, offLinkFor, offLookup, offPick, offPromoteVariant, offRefresh, offRemoveVariant, offScan, offScanning, offSearch, offSearchMore, offUnlink, openOffLink, prodById, prodImgs, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -4976,25 +5096,19 @@ function createOffSheets(ctx) {
                 /*#__PURE__*/React.createElement("div", { "className": "rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2" }, t("EAN-8 (20–29) is niet uniek (restricted circulation, o.a. Lidl): alle matches worden getoond ter desambiguatie."))
               ), offDraft.loading && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-2" }, t("Zoeken…")), offDraft.error && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-red-600 mt-2" }, offDraft.error), offDraft.error && !offDraft.loading && (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1", "onClick": () => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q)) }, t("Probeer opnieuw"))
-              ), /*#__PURE__*/React.createElement("div", { "className": "mt-2 border-t border-stone-200 pt-2" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => setOffDiagOpen(!offDiagOpen) }, offDiagOpen ? t("Diagnose verbergen") : t("Diagnose tonen")), offDiagOpen && (
-                  /*#__PURE__*/React.createElement("div", { "className": "mt-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1.5" }, (OFF && OFF.DIAG_PROBES ? OFF.DIAG_PROBES : []).map((p) => (
-                        /*#__PURE__*/React.createElement("button", { "key": p.kind, "type": "button", "className": "chip", "disabled": offDiagBusy, "onClick": () => void runOffDiag(p.kind) }, t(p.label))
-                      ))), offDiagBusy && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, t("Test bezig…")), offDiag.length > 0 && (
-                      /*#__PURE__*/React.createElement("div", { "className": "mt-1.5 max-h-52 overflow-auto rounded-lg bg-stone-50 border border-stone-200 p-2 flex flex-col gap-1" }, offDiag.map((r) => (
-                          /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "text-[11px] break-words" }, /*#__PURE__*/React.createElement("span", { "className": r.ok ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold" }, r.ok ? "OK" : "FOUT"), " · ", r.at, r.status != null ? " · HTTP " + r.status : "", " · ", /*#__PURE__*/React.createElement("span", { "className": "font-medium" }, r.label), " — ", r.detail)
-                        )), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1 self-start", "onClick": clearOffDiag }, t("Log wissen")))
-                    ))
-                )), offDraft.count > 0 && (
-                /*#__PURE__*/React.createElement("div", { "className": "flex items-center mt-3 mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-[11px] text-stone-500" }, t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })), offDraft.results.length < offDraft.count && (
-                    /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip ml-auto", "disabled": offDraft.loading || offDraft.loadingMore, "onClick": () => void offSearchMore() }, offDraft.loadingMore ? t("Laden…") : t("Meer laden"))
-                  ))
               ), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
                   /*#__PURE__*/React.createElement("div", { "key": r.ean, "className": "flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2" }, r.imageUrl ? (
                       /*#__PURE__*/React.createElement("img", { "src": r.imageUrl, "alt": "", "className": "w-10 h-10 rounded-lg object-cover shrink-0" })
                     ) : (
                       /*#__PURE__*/React.createElement("span", { "className": "w-10 h-10 rounded-lg bg-stone-200 flex items-center justify-center text-sm shrink-0" }, "📦")
-                    ), /*#__PURE__*/React.createElement("div", { "className": "flex-1 min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold truncate" }, r.fullName), /*#__PURE__*/React.createElement("div", { "className": "text-[11px] text-stone-500 truncate" }, [r.brand, r.ean ? t("EAN {ean}", { ean: r.ean }) : null].filter(Boolean).join(" · "))), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "onClick": () => void offPick(r) }, t("Kies")))
-                ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-3" }, t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400" }, t("Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.")))))
+                    ), /*#__PURE__*/React.createElement("div", { "className": "flex-1 min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold truncate" }, r.fullName), /*#__PURE__*/React.createElement("div", { "className": "text-[11px] text-stone-500 truncate" }, [r.brand, r.ean ? t("EAN {ean}", { ean: r.ean }) : null].filter(Boolean).join(" · "))), linkProd && linkProd.ean && linkProd.ean !== r.ean && (
+                      /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "title": t("Als variant toevoegen"), "onClick": () => void offPick(r, true) }, t("+ variant"))
+                    ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "onClick": () => void offPick(r) }, t("Kies")))
+                ))), offDraft.count > 0 && (
+                /*#__PURE__*/React.createElement("div", { "className": "flex items-center mt-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-[11px] text-stone-500" }, t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })), offDraft.results.length < offDraft.count && (
+                    /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip ml-auto", "disabled": offDraft.loading || offDraft.loadingMore, "onClick": () => void offSearchMore() }, offDraft.loadingMore ? t("Laden…") : t("Meer laden"))
+                  ))
+              ), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-3" }, t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400" }, t("Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.")))))
       ), detailProd && detailProd.ean && (
         /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setOffDetailFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-3" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-500 mr-1", "onClick": () => setOffDetailFor(null) }, "‹"), /*#__PURE__*/React.createElement("span", { "className": "text-lg font-bold" }, t("Productgegevens")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ml-auto text-stone-400", "onClick": () => setOffDetailFor(null) }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "relative mb-2" }, detailImg ? (
                   /*#__PURE__*/React.createElement("img", { "src": detailImg, "alt": "", "className": "w-full h-36 object-cover rounded-xl" })
@@ -5004,7 +5118,11 @@ function createOffSheets(ctx) {
                   /*#__PURE__*/React.createElement("div", { "className": "w-full h-36 rounded-xl bg-stone-100 flex items-center justify-center text-2xl" }, "📦")
                 ), detailImg && (
                   /*#__PURE__*/React.createElement("span", { "className": "absolute top-2 right-2 text-[10px] bg-black/55 text-white px-1.5 py-0.5 rounded-full" }, "● ", t("gecachet · offline"))
-                )), /*#__PURE__*/React.createElement("div", { "className": "text-base font-bold leading-snug" }, detailProd.fullName || detailProd.name), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-emerald-700 mb-3" }, t("EAN {ean}", { ean: detailProd.ean })), detailProd.nutrition ? (
+                )), /*#__PURE__*/React.createElement("div", { "className": "text-base font-bold leading-snug" }, detailProd.fullName || detailProd.name), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mb-3" }, /*#__PURE__*/React.createElement("span", { "className": "chip" }, t("voorkeur")), /*#__PURE__*/React.createElement("span", { "className": "text-xs font-semibold text-emerald-700" }, t("EAN {ean}", { ean: detailProd.ean }))), Array.isArray(detailProd.variants) && detailProd.variants.length > 0 && (
+                /*#__PURE__*/React.createElement("div", { "className": "mb-3" }, /*#__PURE__*/React.createElement("div", { "className": "text-[11px] font-semibold text-stone-500 mb-1" }, t("Varianten"), " (", detailProd.variants.length, ")"), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1" }, detailProd.variants.map((v) => (
+                      /*#__PURE__*/React.createElement("div", { "key": v.ean, "className": "flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "flex-1 min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold truncate" }, v.fullName), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-500" }, t("EAN {ean}", { ean: v.ean }))), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "title": t("hoofd maken"), "onClick": () => void offPromoteVariant(detailProd.id, v.ean) }, t("hoofd")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "delbtn", "title": t("Variant verwijderen"), "onClick": () => void offRemoveVariant(detailProd.id, v.ean) }, "✕"))
+                    ))))
+              ), detailProd.nutrition ? (
                 /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "flex items-baseline mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-bold" }, t("Voedingswaarden")), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-[11px] text-stone-500" }, t("per 100 g")), detailProd.nutrition.servingSize && (
                       /*#__PURE__*/React.createElement("span", { "className": "ml-3 text-[11px] text-stone-500" }, t("portie {size}", { size: detailProd.nutrition.servingSize }))
                     )), /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, OFF_NUTRI_ROWS.map(([key, label]) => (
@@ -5016,7 +5134,7 @@ function createOffSheets(ctx) {
                 /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-1" }, t("Geen voedingswaarden bekend bij Open Food Facts."))
               ), detailImg && (
                 /*#__PURE__*/React.createElement("div", { "className": "text-[11px] font-semibold text-emerald-700 mt-2" }, "● ", t("uit lokale cache · offline beschikbaar · geen nieuwe API-call"))
-              ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "w-full bg-stone-800 text-white rounded-xl py-2.5 text-sm font-medium mt-3", "onClick": () => void offRefresh(detailProd.id) }, t("Waarden opnieuw ophalen")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "w-full text-xs text-red-500 py-2", "onClick": () => void offUnlink(detailProd.id) }, t("Ontkoppelen")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, detailImg ? t("Gegevens & foto's: Open Food Facts (CC BY-SA 3.0) · foto lokaal gecachet") : t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")))))
+              ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "w-full bg-stone-800 text-white rounded-xl py-2.5 text-sm font-medium mt-3", "onClick": () => void offRefresh(detailProd.id) }, t("Waarden opnieuw ophalen")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "w-full border border-stone-300 rounded-xl py-2 text-sm font-medium mt-2", "onClick": () => { setOffDetailFor(null); openOffLink(detailProd.id); } }, t("Variant toevoegen / zoeken")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "w-full text-xs text-red-500 py-2", "onClick": () => void offUnlink(detailProd.id) }, t("Ontkoppelen")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, detailImg ? t("Gegevens & foto's: Open Food Facts (CC BY-SA 3.0) · foto lokaal gecachet") : t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")))))
       ))
   );
 
@@ -5400,7 +5518,7 @@ const { t } = __imp4;
 
 function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-semibold text-stone-700" }, __t("Locaties")), /*#__PURE__*/React.createElement("span", { "className": "relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${stockInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de voorraad?"), "onClick": () => setStockInfoOpen((v) => !v) }, "ℹ️"), stockInfoOpen && (
@@ -5415,8 +5533,9 @@ function createStockTab(ctx) {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
                     const mkt = (sp && sp.market) || s.market;
+                    const pimg = prodImgOf(s.pid); // ADR-035: foto van het voorkeurproduct bij de naam
                     return (
-                      /*#__PURE__*/React.createElement("div", { "key": s.i }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, s.pid ? (
+                      /*#__PURE__*/React.createElement("div", { "key": s.i }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm flex items-center gap-1.5" }, pimg && /*#__PURE__*/React.createElement("img", { "src": pimg, "alt": "", "className": "w-6 h-6 rounded-md object-cover shrink-0" }), s.pid ? (
                             /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("stock-" + s.i, s.pid) }, sp ? sp.name : s.name)
                           ) : (
                             s.name
@@ -5477,7 +5596,7 @@ const { t } = __imp4;
 
 function createShoppingTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
+  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, prodImgOf, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderShoppingTab = () => (
@@ -5516,8 +5635,9 @@ function createShoppingTab(ctx) {
             const keys = r.keys || [r.key];
             const isChecked = keys.every((k) => checked[k]);
             const showDate = r.dayKeys && r.dayKeys.length > 0 && (r.cat === "groente" || r.cat === "zuivel" || r.src === "noing");
+            const pimg = prodImgOf(r.pid); // ADR-035: foto van het voorkeurproduct bij de naam
             return (
-              /*#__PURE__*/React.createElement("div", { "key": r.key }, /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-3 px-3 py-2 cursor-pointer" }, /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": isChecked, "onChange": (e) => setChecked({ ...checked, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) }), "className": "w-4 h-4 accent-emerald-600" }), /*#__PURE__*/React.createElement("span", { "className": `text-sm ${isChecked ? "line-through text-stone-300" : ""}` }, r.origLabel ? (
+              /*#__PURE__*/React.createElement("div", { "key": r.key }, /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-3 px-3 py-2 cursor-pointer" }, /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": isChecked, "onChange": (e) => setChecked({ ...checked, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) }), "className": "w-4 h-4 accent-emerald-600" }), /*#__PURE__*/React.createElement("span", { "className": `text-sm flex items-center gap-1.5 ${isChecked ? "line-through text-stone-300" : ""}` }, pimg && /*#__PURE__*/React.createElement("img", { "src": pimg, "alt": "", "className": "w-6 h-6 rounded-md object-cover shrink-0" }), r.origLabel ? (
                       /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("span", { "className": "line-through text-stone-300" }, r.origLabel), " → ", /*#__PURE__*/React.createElement("span", { "className": "font-semibold" }, r.label))
                     ) : r.pid ? (
                       /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard(r.key, r.pid) }, r.label)
@@ -5562,7 +5682,7 @@ const { THEMES } = __imp2;
 
 function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -5627,7 +5747,7 @@ function createSettingsTab(ctx) {
           )), /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100 border border-stone-100 rounded-xl mt-2" }, filteredProducts.map((p) => (
             /*#__PURE__*/React.createElement("div", { "key": p.id }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2" }, mergePickMode && (
                   /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": mergeSelect.includes(p.id), "onChange": () => toggleMergeSelect(p.id), "title": __t("Selecteer om samen te voegen") })
-                ), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("cat-" + p.id, p.id) }, p.name)), /*#__PURE__*/React.createElement("span", { "className": "chip" }, p.cat), p.unit && /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Standaardeenheid") }, p.unit), p.market && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(p.market)), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": __t("Aantal keer gebruikt") }, usageCount(p.id), __t("×")), /*#__PURE__*/React.createElement("button", { "className": "delbtn", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, "✕")), renderProductCard("cat-" + p.id))
+                ), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm flex items-center gap-1.5" }, (() => { const im = prodImgOf(p.id); return im ? /*#__PURE__*/React.createElement("img", { "src": im, "alt": "", "className": "w-6 h-6 rounded-md object-cover shrink-0" }) : null; })(), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("cat-" + p.id, p.id) }, p.name)), /*#__PURE__*/React.createElement("span", { "className": "chip" }, p.cat), p.unit && /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Standaardeenheid") }, p.unit), p.market && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(p.market)), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": __t("Aantal keer gebruikt") }, usageCount(p.id), __t("×")), /*#__PURE__*/React.createElement("button", { "className": "delbtn", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, "✕")), renderProductCard("cat-" + p.id))
           )), filteredProducts.length === 0 && (
             /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Geen producten gevonden."))
           )), mergePickMode && (

@@ -388,7 +388,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 export function createOffSheets(ctx) {
-  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
+  const { offDetailFor, offDraft, offLinkFor, offLookup, offPick, offPromoteVariant, offRefresh, offRemoveVariant, offScan, offScanning, offSearch, offSearchMore, offUnlink, openOffLink, prodById, prodImgs, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -461,46 +461,7 @@ export function createOffSheets(ctx) {
               {offDraft.error && !offDraft.loading && (
                 <button type="button" className="chip mt-1" onClick={() => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q))}>{t("Probeer opnieuw")}</button>
               )}
-              {/* #89: diagnose-paneel met testknoppen (elke knop stuurt een net andere request) + resultatlog */}
-              <div className="mt-2 border-t border-stone-200 pt-2">
-                <button type="button" className="chip" onClick={() => setOffDiagOpen(!offDiagOpen)}>
-                  {offDiagOpen ? t("Diagnose verbergen") : t("Diagnose tonen")}
-                </button>
-                {offDiagOpen && (
-                  <div className="mt-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {(OFF && OFF.DIAG_PROBES ? OFF.DIAG_PROBES : []).map((p) => (
-                        <button key={p.kind} type="button" className="chip" disabled={offDiagBusy} onClick={() => void runOffDiag(p.kind)}>
-                          {t(p.label)}
-                        </button>
-                      ))}
-                    </div>
-                    {offDiagBusy && <div className="text-xs text-stone-400 mt-1">{t("Test bezig…")}</div>}
-                    {offDiag.length > 0 && (
-                      <div className="mt-1.5 max-h-52 overflow-auto rounded-lg bg-stone-50 border border-stone-200 p-2 flex flex-col gap-1">
-                        {offDiag.map((r) => (
-                          <div key={r.id} className="text-[11px] break-words">
-                            <span className={r.ok ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold"}>{r.ok ? "OK" : "FOUT"}</span>
-                            {" · "}{r.at}{r.status != null ? " · HTTP " + r.status : ""}{" · "}<span className="font-medium">{r.label}</span>{" — "}{r.detail}
-                          </div>
-                        ))}
-                        <button type="button" className="chip mt-1 self-start" onClick={clearOffDiag}>{t("Log wissen")}</button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              {offDraft.count > 0 && (
-                <div className="flex items-center mt-3 mb-1">
-                  <span className="text-[11px] text-stone-500">{t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })}</span>
-                  {/* ADR-034: "Meer laden" laadt de volgende pagina bij (was: max 8 resultaten) */}
-                  {offDraft.results.length < offDraft.count && (
-                    <button type="button" className="chip ml-auto" disabled={offDraft.loading || offDraft.loadingMore} onClick={() => void offSearchMore()}>
-                      {offDraft.loadingMore ? t("Laden…") : t("Meer laden")}
-                    </button>
-                  )}
-                </div>
-              )}
+              {/* ADR-035: diagnose-paneel (#89) verwijderd — niet meer nodig na ADR-034 */}
               <div className="flex flex-col gap-1.5 mt-2">
                 {offDraft.results.map((r) => (
                   <div key={r.ean} className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2">
@@ -513,10 +474,25 @@ export function createOffSheets(ctx) {
                       <div className="text-sm font-semibold truncate">{r.fullName}</div>
                       <div className="text-[11px] text-stone-500 truncate">{[r.brand, r.ean ? t("EAN {ean}", { ean: r.ean }) : null].filter(Boolean).join(" · ")}</div>
                     </div>
+                    {/* ADR-035: bij een al gekoppeld product kan een resultaat ook als extra variant */}
+                    {linkProd && linkProd.ean && linkProd.ean !== r.ean && (
+                      <button type="button" className="chip" title={t("Als variant toevoegen")} onClick={() => void offPick(r, true)}>{t("+ variant")}</button>
+                    )}
                     <button type="button" className="chip on" onClick={() => void offPick(r)}>{t("Kies")}</button>
                   </div>
                 ))}
               </div>
+              {/* ADR-034/ADR-035: teller + "Meer laden" onderaan de resultatenlijst (na scrollen tot het eind) */}
+              {offDraft.count > 0 && (
+                <div className="flex items-center mt-2">
+                  <span className="text-[11px] text-stone-500">{t("{n} van {total} resultaten", { n: offDraft.results.length, total: offDraft.count })}</span>
+                  {offDraft.results.length < offDraft.count && (
+                    <button type="button" className="chip ml-auto" disabled={offDraft.loading || offDraft.loadingMore} onClick={() => void offSearchMore()}>
+                      {offDraft.loadingMore ? t("Laden…") : t("Meer laden")}
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="text-[10px] text-stone-400 mt-3">{t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")}</div>
               <div className="text-[10px] text-stone-400">{t("Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.")}</div>
             </div>
@@ -547,7 +523,28 @@ export function createOffSheets(ctx) {
                 )}
               </div>
               <div className="text-base font-bold leading-snug">{detailProd.fullName || detailProd.name}</div>
-              <div className="text-xs font-semibold text-emerald-700 mb-3">{t("EAN {ean}", { ean: detailProd.ean })}</div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="chip">{t("voorkeur")}</span>
+                <span className="text-xs font-semibold text-emerald-700">{t("EAN {ean}", { ean: detailProd.ean })}</span>
+              </div>
+              {/* ADR-035: extra gekoppelde varianten (bv. per supermarkt); "hoofd" maakt een variant het voorkeurproduct */}
+              {Array.isArray(detailProd.variants) && detailProd.variants.length > 0 && (
+                <div className="mb-3">
+                  <div className="text-[11px] font-semibold text-stone-500 mb-1">{t("Varianten")} ({detailProd.variants.length})</div>
+                  <div className="flex flex-col gap-1">
+                    {detailProd.variants.map((v) => (
+                      <div key={v.ean} className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg px-2 py-1.5">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-semibold truncate">{v.fullName}</div>
+                          <div className="text-[10px] text-stone-500">{t("EAN {ean}", { ean: v.ean })}</div>
+                        </div>
+                        <button type="button" className="chip" title={t("hoofd maken")} onClick={() => void offPromoteVariant(detailProd.id, v.ean)}>{t("hoofd")}</button>
+                        <button type="button" className="delbtn" title={t("Variant verwijderen")} onClick={() => void offRemoveVariant(detailProd.id, v.ean)}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {detailProd.nutrition ? (
                 <div>
                   <div className="flex items-baseline mb-1">
@@ -576,6 +573,8 @@ export function createOffSheets(ctx) {
                 <div className="text-[11px] font-semibold text-emerald-700 mt-2">{"● "}{t("uit lokale cache · offline beschikbaar · geen nieuwe API-call")}</div>
               )}
               <button type="button" className="w-full bg-stone-800 text-white rounded-xl py-2.5 text-sm font-medium mt-3" onClick={() => void offRefresh(detailProd.id)}>{t("Waarden opnieuw ophalen")}</button>
+              {/* ADR-035: extra variant koppelen (bv. per supermarkt) -> opent het koppelen/zoeken-sheet */}
+              <button type="button" className="w-full border border-stone-300 rounded-xl py-2 text-sm font-medium mt-2" onClick={() => { setOffDetailFor(null); openOffLink(detailProd.id); }}>{t("Variant toevoegen / zoeken")}</button>
               <button type="button" className="w-full text-xs text-red-500 py-2" onClick={() => void offUnlink(detailProd.id)}>{t("Ontkoppelen")}</button>
               <div className="text-[10px] text-stone-400 mt-1">
                 {detailImg ? t("Gegevens & foto's: Open Food Facts (CC BY-SA 3.0) · foto lokaal gecachet") : t("Bron: Open Food Facts · data & foto's CC BY-SA 3.0")}

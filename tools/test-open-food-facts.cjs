@@ -167,7 +167,8 @@ function openProductCard(t, name) {
 
 async function main() {
   // ================= 1. module: exports & constanten =================
-  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlV2', 'searchUrlLegacy', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsV2', 'searchProductsLegacy', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
+  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'parseSearchMeta', 'rankResults', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsPaged', 'downloadImage'].every((k) => typeof OFF[k] === 'function'));
+  check('#ADR-035: diagnose-probes verwijderd uit het module (DIAG_PROBES/runDiag/v2+legacy URL-functies weg)', OFF.DIAG_PROBES === undefined && OFF.runDiag === undefined && OFF.searchUrlV2 === undefined && OFF.searchUrlLegacy === undefined && OFF.searchProductsV2 === undefined && OFF.searchProductsLegacy === undefined);
   check('#ADR-034: module exporteert paginatie/categorie/ranking API + OFF_CATEGORIES', ['parseSearchMeta', 'rankResults', 'searchProductsPaged'].every((k) => typeof OFF[k] === 'function') && Array.isArray(OFF.OFF_CATEGORIES) && OFF.OFF_CATEGORIES.length >= 5 && OFF.OFF_CATEGORIES.some((c) => c.id === 'en:vegetables') && OFF.OFF_CATEGORIES[0].id === '');
   check('#48: API host-allowlist constanten', OFF.API_HOST === 'https://world.openfoodfacts.org' && OFF.IMG_PREFIX === 'https://images.openfoodfacts.org/images/products/');
   check('#48/#87: USER_AGENT-const nog geëxporteerd (documentatie), maar wordt NIET meer als header meegestuurd', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
@@ -250,54 +251,9 @@ async function main() {
     check('#48: downloadImage weigert niet-allowlist URL zónder fetch', (await OFF.downloadImage('https://evil.com/x.jpg', df.f, 400)) === null && df.calls.length === 1);
   }
 
-  // ================= 6b. #89: runDiag-probes (diagnose-testknoppen) met geinjecteerde fetch =================
+  // ================= 6b. ADR-035: diagnose-probes (runDiag/DIAG_PROBES) zijn uit het module verwijderd =================
   {
-    check('#89/#95/#97: DIAG_PROBES (13 stuks incl. search-legacy + search-v2 + product-ean) + runDiag geëxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 13 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
-    const ff = makeFakeFetch();
-    let r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: ff.f });
-    check('#89/#97: runDiag fetch-search (productie = v1 cgi) -> /cgi/search.pl, ok + count + eerste namen/eans; mode cors, geen UA-header', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined && urlParts(ff.calls[0].url).path === '/cgi/search.pl');
-    check('#97: searchUrl (productie) = v1 CGI /cgi/search.pl mét action=process+search_simple+json=1+ts; searchUrlV2 = /api/v2/search minimaal zónder v1-isms + ts; searchUrlLegacy = v2 mét v1-isms + ts', OFF.searchUrl('appelstroop').indexOf('/cgi/search.pl?') !== -1 && /[?&]action=process/.test(OFF.searchUrl('appelstroop')) && /[?&]search_simple=1/.test(OFF.searchUrl('appelstroop')) && /[?&]json=1/.test(OFF.searchUrl('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrl('appelstroop')) && OFF.searchUrlV2('appelstroop').indexOf('/api/v2/search?') !== -1 && OFF.searchUrlV2('appelstroop').indexOf('action=process') === -1 && OFF.searchUrlV2('appelstroop').indexOf('json=1') === -1 && OFF.searchUrlV2('appelstroop').indexOf('search_simple') === -1 && /[?&]ts=\d+/.test(OFF.searchUrlV2('appelstroop')) && OFF.searchUrlLegacy('appelstroop').indexOf('/api/v2/search?') !== -1 && /[?&]action=process/.test(OFF.searchUrlLegacy('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrlLegacy('appelstroop')));
-    r = await OFF.runDiag('search-legacy', { q: 'appelstroop', fetchImpl: ff.f });
-    const legacyCall = ff.calls[ff.calls.length - 1];
-    check('#95: runDiag search-legacy -> oude paramset (mét action=process/search_simple) als probe, count + namen in log', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && legacyCall.url.indexOf('action=process') !== -1 && legacyCall.url.indexOf('search_simple=1') !== -1);
-    let v2url = '';
-    const v2f = async (u) => { v2url = String(u); return { ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) }; };
-    r = await OFF.runDiag('search-v2', { q: 'appelstroop', fetchImpl: v2f });
-    check('#97: runDiag search-v2 -> /api/v2/search (minimale v2-params) als vergelijkings-probe, count + namen in log', r.ok === true && /count=1, 1 resultaten/.test(r.detail) && /Jumbo Appelstroop/.test(r.detail) && urlParts(v2url).path === '/api/v2/search');
-    const sv2 = await OFF.searchProductsV2('appelstroop', v2f);
-    check('#97: searchProductsV2 -> /api/v2/search (v2-probe) parseert resultaten', sv2.length === 1 && sv2[0].ean === '8718452304653' && urlParts(v2url).path === '/api/v2/search');
-    r = await OFF.runDiag('product-ean', { ean: '8718452304653', fetchImpl: ff.f });
-    check('#93: runDiag product-ean met geldige EAN -> gevonden met naam + ean', r.ok === true && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail));
-    r = await OFF.runDiag('product-ean', { ean: '12', fetchImpl: ff.f });
-    check('#93: runDiag product-ean met ongeldige EAN -> ok:false, geen fetch', r.ok === false && /geen geldige EAN/.test(r.detail));
-    r = await OFF.runDiag('fetch-bare', { q: 'appelstroop', fetchImpl: ff.f });
-    check('#89: runDiag fetch-bare -> ok, GEEN headers meegestuurd, body parsebaar', r.ok === true && /JSON.parse: ja/.test(r.detail) && ff.calls[ff.calls.length - 1].headers === undefined);
-    r = await OFF.runDiag('fetch-product', { fetchImpl: ff.f });
-    check('#89: runDiag fetch-product -> product gevonden', r.ok === true && /Jumbo Appelstroop 450 g/.test(r.detail));
-    r = await OFF.runDiag('fetch-nocors', { q: 'appelstroop', fetchImpl: async () => ({ ok: true, status: 0, type: 'opaque', text: async () => '', blob: async () => null }) });
-    check('#89: runDiag fetch-nocors -> opaque ok (netwerk bereikbaar, body niet leesbaar)', r.ok === true && /opaque/.test(r.detail));
-    r = await OFF.runDiag('fetch-head', { q: 'appelstroop', fetchImpl: ff.f });
-    check('#89: runDiag fetch-head -> HTTP-status terug', r.ok === true && r.status === 200);
-    const nf = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
-    r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: nf });
-    check('#89: runDiag fetch-search bij 429 -> ok:false, detail "rate-limit"', r.ok === false && r.detail === 'rate-limit');
-    const failf = async () => { throw new Error('Failed to fetch'); };
-    r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: failf });
-    check('#89: runDiag fetch-search bij "Failed to fetch" -> ok:false met de foutmelding', r.ok === false && /Failed to fetch/.test(r.detail));
-    r = await OFF.runDiag('xhr-search', { q: 'appelstroop' });
-    check('#89: runDiag xhr-search zonder XMLHttpRequest (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
-    r = await OFF.runDiag('fetch-img', { fetchImpl: ff.f, imgUrl: IMG });
-    check('#89/#91: runDiag fetch-img met echte foto-URL -> blob opgehaald met size', r.ok === true && /4321 bytes/.test(r.detail));
-    r = await OFF.runDiag('fetch-img', { fetchImpl: ff.f });
-    check('#91: runDiag fetch-img zónder foto-URL -> ok:false met hint (geen 404-test-URL)', r.ok === false && /geen OFF-foto-URL/.test(r.detail));
-    r = await OFF.runDiag('img-tag', { imgUrl: IMG });
-    check('#89: runDiag img-tag zonder Image (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
-    r = await OFF.runDiag('same-origin', { fetchImpl: async () => ({ ok: true, status: 200 }) });
-    check('#89: runDiag same-origin -> ok met HTTP-status', r.ok === true && r.status === 200);
-    r = await OFF.runDiag('env', {});
-    check('#89: runDiag env -> ok met onLine-info', r.ok === true && /onLine=/.test(r.detail));
-    r = await OFF.runDiag('bestaat-niet', {});
-    check('#89: runDiag onbekende probe -> ok:false "onbekende probe"', r.ok === false && /onbekende probe/.test(r.detail));
+    check('#ADR-035: geen runDiag/DIAG_PROBES meer (module-level)', OFF.runDiag === undefined && OFF.DIAG_PROBES === undefined);
   }
 
   // ================= 7. GF: product-images store (v2, keyed per EAN) =================
@@ -325,6 +281,13 @@ async function main() {
     check('#48: normalizeProducts wist ongeldige ean / lege fullName / ongeldige nutrition / niet-OFF foto-URL', !('ean' in bad[0]) && !('fullName' in bad[0]) && !('nutrition' in bad[0]) && !('offImageUrl' in bad[0]));
     const long = catalog.normalizeProducts([{ id: 'p3', name: 'y', cat: 'overig', fullName: 'x'.repeat(300) }]);
     check('#48: normalizeProducts kapt fullName af op 160 tekens', long[0].fullName.length === 160);
+    const withV = catalog.normalizeProducts([{ id: 'p9', name: 'x', cat: 'overig', ean: '8718452304653', variants: [
+      { ean: '8710400012345', fullName: 'Variant A', offImageUrl: IMG, nutrition: { per100: { energyKcal: 100 } } },
+      { ean: '8718452304653', fullName: 'dup van hoofd' }, // zelfde als hoofd-EAN -> eruit
+      { ean: 'abc', fullName: 'ongeldig' }, // geen geldige EAN -> eruit
+      { ean: '3017620422003', fullName: 'Variant B' },
+    ] }]);
+    check('#ADR-035: normalizeProducts valideert variants (dedup per EAN, hoofd-EAN eruit, ongeldige eruit, max 10)', withV[0].variants.length === 2 && withV[0].variants[0].ean === '8710400012345' && withV[0].variants[1].ean === '3017620422003' && withV[0].variants[0].offImageUrl === IMG && withV[0].variants[0].nutrition.per100.energyKcal === 100);
   }
 
   // ================= 9. UI-flow: kaart -> koppelen/zoeken -> Kies -> cache -> detail -> refresh -> ontkoppelen =================
@@ -512,44 +475,15 @@ async function main() {
     check('#87/#91 UI: bij "Failed to fetch" nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
   }
 
-  // ================= 10c. #89: diagnose-paneel in het OFF-sheet (testknoppen + resultatlog) =================
+  // ================= 10c. ADR-035: géén diagnose-paneel meer in het OFF-sheet =================
   {
     const ff = makeFakeFetch();
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: ff.f, URL: { createObjectURL: () => 'blob:d', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
     await tick(); await tick(); await tick();
-    const diagToggle = t.btnByText('Diagnose tonen');
-    check('#89 UI: knop "Diagnose tonen" aanwezig in het OFF-sheet', !!diagToggle);
-    diagToggle.props.onClick();
-    let h = t.html();
-    check('#89/#93/#97 UI: diagnose-paneel open met probe-knoppen (fetch-search, search-legacy, search-v2, product-ean, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('fetch GET search (oude params)').length === 1 && t.btnsByText('fetch GET search (v2 api)').length === 1 && t.btnsByText('fetch GET product (EAN uit veld)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
-    t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
-    await tick(); await tick(); await tick();
-    h = t.html();
-    check('#89 UI: na probe fetch-search -> logregel met resultaten + knop "Log wissen"', /resultaten voor/.test(h) && h.indexOf('Log wissen') !== -1);
-    t.btnsByText('Omgeving info')[0].props.onClick();
-    await tick(); await tick();
-    h = t.html();
-    check('#89 UI: na probe "Omgeving info" -> logregel met onLine=', h.indexOf('onLine=') !== -1);
-    t.btnByText('Log wissen').props.onClick();
-    check('#89 UI: "Log wissen" leegt de resultatlog', t.html().indexOf('onLine=') === -1);
-  }
-  {
-    // bij een OFF-fout klapt het diagnose-paneel automatisch open; probe onder 429 -> FOUT-regel
-    const f429 = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
-    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: f429, URL: { createObjectURL: () => 'blob:d', revokeObjectURL() {} } });
-    openProductCard(t, 'appelstroop');
-    t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick();
-    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick(); // ADR-034: fout via knop-zoekopdracht -> diagnose klapt open
-    await tick(); await tick(); await tick(); await tick();
-    let h = t.html();
-    check('#89 UI: bij OFF-fout klapt diagnose automatisch open + rate-limit-melding', h.indexOf('Diagnose verbergen') !== -1 && h.indexOf('Te veel aanroepen naar Open Food Facts (rate limit)') !== -1);
-    t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
-    await tick(); await tick(); await tick();
-    h = t.html();
-    check('#89 UI: probe onder 429 -> FOUT-logregel met "rate-limit"', h.indexOf('FOUT') !== -1 && h.indexOf('rate-limit') !== -1);
+    const h = t.html();
+    check('#ADR-035 UI: geen knop "Diagnose tonen" en geen probe-log in het OFF-sheet', !t.btnByText('Diagnose tonen') && h.indexOf('Log wissen') === -1 && h.indexOf('fetch GET search') === -1);
   }
 
   // ================= 10d. #91: auto-retry bij netwerkfout — eerste call faalt, retry lukt =================
@@ -681,11 +615,119 @@ async function main() {
     t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
-    check('#ADR-034 UI: page 1 -> 20 resultaten + teller "20 van 25 resultaten" + knop "Meer laden"', t.btnsByText('Kies').length === 20 && h.indexOf('20 van 25 resultaten') !== -1 && !!t.btnByText('Meer laden'));
+    check('#ADR-034/035 UI: page 1 -> 20 resultaten + teller "20 van 25 resultaten" + knop "Meer laden" ONDERAAN de lijst (na laatste resultaat)', t.btnsByText('Kies').length === 20 && h.indexOf('20 van 25 resultaten') !== -1 && !!t.btnByText('Meer laden') && h.indexOf('Meer laden') > h.indexOf('Appelstroop test 19'));
     t.btnByText('Meer laden').props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
     check('#ADR-034 UI: "Meer laden" -> page=2-request, resultaten aangevuld tot 25 (dedupe per EAN), teller "25 van 25", knop weg', (() => { const sp = new URL(calls[calls.length - 1]).searchParams; return sp.get('page') === '2'; })() && t.btnsByText('Kies').length === 25 && h.indexOf('25 van 25 resultaten') !== -1 && !t.btnByText('Meer laden'));
+  }
+
+  // ================= 10h. ADR-035: varianten koppelen/promoveren/verwijderen + foto bij naam in 3 tabs (niet in menu/recepten) =================
+  {
+    // --- deel 1: via het koppelen/zoeken-sheet: hoofdlink + "+ variant" ---
+    const ff = makeFakeFetch();
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: ff.f, URL: { createObjectURL: () => 'blob:v1', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    let eanInput = t.inputByPlaceholder('EAN invoeren');
+    eanInput.props.onChange({ target: { value: '8718452304653' } });
+    eanInput = t.inputByPlaceholder('EAN invoeren');
+    eanInput.props.onKeyDown({ key: 'Enter', preventDefault() {} });
+    await tick(); await tick(); await tick();
+    t.btnByText('Kies').props.onClick();
+    await tick(); await tick(); await tick(); await tick();
+    let p1 = t.productsState().find((p) => p.id === 'p1');
+    check('#ADR-035 UI: hoofdlink gekoppeld via Kies (ean + offImageUrl, geen variants)', !!p1 && p1.ean === '8718452304653' && p1.offImageUrl === IMG && !p1.variants);
+
+    // detail-sheet -> "Variant toevoegen / zoeken" opent het koppelen/zoeken-sheet (product heeft nu een EAN)
+    t.btnByText('Productgegevens').props.onClick();
+    await tick(); await tick();
+    t.btnByText('Variant toevoegen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0].props.onChange({ target: { value: 'appelstroop' } });
+    t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
+    await tick(); await tick(); await tick();
+
+    check('#ADR-035 UI: koppelen/zoeken-sheet bij al gekoppeld product: 2 Kies-knoppen, alleen bij resultaat ongelijk aan hoofd-EAN een "+ variant"-knop', t.btnsByText('Kies').length === 2 && t.btnsByText('+ variant').length === 1);
+    t.btnsByText('+ variant')[0].props.onClick(); // "Appelstroop (huismerk)" [8710400012345] als variant
+    await tick(); await tick(); await tick(); await tick();
+    p1 = t.productsState().find((p) => p.id === 'p1');
+    const h = t.html();
+    check('#ADR-035 UI: "+ variant" voegt toe aan variants (hoofdlink blijft voorkeur, sheet blijft open)', !!p1 && p1.ean === '8718452304653' && Array.isArray(p1.variants) && p1.variants.length === 1 && p1.variants[0].ean === '8710400012345' && h.indexOf('EAN koppelen / zoeken') !== -1 && h.indexOf('Variant toegevoegd') !== -1);
+    t.btnsByText('+ variant')[0].props.onClick(); // zelfde variant nogmaals -> dedup
+    await tick(); await tick(); await tick();
+    p1 = t.productsState().find((p) => p.id === 'p1');
+    check('#ADR-035 UI: variant-dedup per EAN (nog steeds 1 variant)', p1.variants.length === 1);
+  }
+  {
+    // --- deel 2: detail-sheet: variantenlijst, "hoofd" (promoveren) en ✕ (verwijderen) ---
+    const seedV = {
+      settings: SEED.settings,
+      products: [{ id: 'p1', name: 'appelstroop', cat: 'broodbeleg', market: 'jumbo', unit: 'g', tags: [], pack: null,
+        ean: '8718452304653', fullName: 'Jumbo Appelstroop 450 g',
+        nutrition: { per100: { energyKcal: 295, fat: 0, carbs: 72, protein: 0.3, salt: 0.01 }, servingSize: '20 g', perServing: { energyKcal: 59 } },
+        offImageUrl: IMG,
+        variants: [{ ean: '8710400012345', fullName: 'Appelstroop (huismerk)', offImageUrl: IMG }] }],
+      recipes: [], menuByDate: {}, stock: [], extraItems: [], checked: {},
+    };
+    const t = makeApp(seedV, { indexedDB: makeFakeIDB(), fetch: makeFakeFetch().f, URL: { createObjectURL: () => 'blob:v2', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    await tick(); await tick();
+    t.btnByText('Productgegevens').props.onClick();
+    await tick(); await tick();
+    let h = t.html();
+    check('#ADR-035 UI: detail-sheet toont "voorkeur"-chip + variantenlijst (1 variant met hoofd/✕-knoppen)', h.indexOf('voorkeur') !== -1 && h.indexOf('Varianten') !== -1 && h.indexOf('Appelstroop (huismerk)') !== -1 && !!t.btnByText('hoofd') && !!t.btnByTitle('Variant verwijderen'));
+    t.btnByText('hoofd').props.onClick(); // variant promote tot voorkeurproduct
+    await tick(); await tick(); await tick();
+    let p1 = t.productsState().find((p) => p.id === 'p1');
+    h = t.html();
+    check('#ADR-035 UI: "hoofd" promoot variant -> ean=8710400012345, oude hoofd schuift door naar variants', !!p1 && p1.ean === '8710400012345' && p1.fullName === 'Appelstroop (huismerk)' && Array.isArray(p1.variants) && p1.variants.length === 1 && p1.variants[0].ean === '8718452304653' && h.indexOf('Nu het voorkeurproduct') !== -1);
+    t.btnByTitle('Variant verwijderen').props.onClick();
+    await tick(); await tick(); await tick();
+    p1 = t.productsState().find((p) => p.id === 'p1');
+    check('#ADR-035 UI: ✕ verwijdert de variant (variants weg)', !!p1 && p1.ean === '8710400012345' && !p1.variants);
+    t.btnByText('Ontkoppelen').props.onClick();
+    await tick(); await tick(); await tick();
+    p1 = t.productsState().find((p) => p.id === 'p1');
+    check('#ADR-035 UI: "Ontkoppelen" wist hoofdlink + varianten', !!p1 && !p1.ean && !p1.fullName && !p1.nutrition && !p1.offImageUrl && !p1.variants);
+  }
+  {
+    // --- deel 3: foto bij de productnaam in Voorraad / Boodschappen / Catalogus (Instellingen), NIET in Weekmenu/Recepten ---
+    const seedI = {
+      settings: SEED.settings,
+      products: [{ id: 'p1', name: 'appelstroop', cat: 'broodbeleg', market: 'jumbo', unit: 'g', tags: [], pack: null,
+        ean: '8718452304653', fullName: 'Jumbo Appelstroop 450 g', nutrition: { per100: { energyKcal: 295 } }, offImageUrl: IMG }],
+      recipes: [{ id: 'r1', name: 'Testrecept', cat: 'overig', time: 'kort', tags: [], ingredients: [{ pid: 'p1', amount: 1, unit: null, name: 'appelstroop' }], bereiding: 'roeren' }],
+      menuByDate: {},
+      stock: [{ i: 0, pid: 'p1', name: 'appelstroop', loc: 'loc-kast', cat: 'broodbeleg', market: 'jumbo', want: 2, have: 1 }],
+      extraItems: [{ pid: 'p1', name: 'appelstroop', cat: 'broodbeleg', amount: 1, unit: 'stuks' }],
+      checked: {},
+    };
+    const t = makeApp(seedI, { indexedDB: makeFakeIDB(), fetch: makeFakeFetch().f, URL: { createObjectURL: () => 'blob:ti', revokeObjectURL() {} } });
+    const imgOff = (tt) => tt.findAll((n) => n.type === 'img' && String(n.props.src || '').indexOf('images.openfoodfacts.org') !== -1).length;
+    // Catalogus in Instellingen
+    openProductCard(t, 'appelstroop'); // schakelt naar Instellingen + opent kaart (catalogus klapt zo nodig uit)
+    await tick(); await tick();
+    check('#ADR-035 UI: foto (OFF-URL) bij productnaam in Productcatalogus (Instellingen)', imgOff(t) >= 1);
+    // Voorraad: locatie uitklappen
+    t.findTab('Voorraad').props.onClick();
+    await tick(); await tick();
+    const uit = t.btnByTitle('Uitklappen');
+    if (uit) uit.props.onClick();
+    await tick(); await tick();
+    check('#ADR-035 UI: foto bij productnaam in Voorraad-tab', imgOff(t) >= 1);
+    // Boodschappen
+    t.findTab('Boodschappen').props.onClick();
+    await tick(); await tick();
+    check('#ADR-035 UI: foto bij productnaam in Boodschappen-tab', imgOff(t) >= 1);
+    // Weekmenu en Recepten: géén productfoto
+    t.findTab('Weekmenu').props.onClick();
+    await tick(); await tick();
+    check('#ADR-035 UI: géén OFF-productfoto in Weekmenu-tab', imgOff(t) === 0);
+    t.findTab('Recepten').props.onClick();
+    await tick(); await tick();
+    check('#ADR-035 UI: géén OFF-productfoto in Recepten-tab (ingrediënt-chip zonder foto)', imgOff(t) === 0);
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================

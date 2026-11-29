@@ -126,6 +126,30 @@ function normalizeNutrition(n) {
   const servingSize = typeof n.servingSize === "string" && n.servingSize.trim() ? n.servingSize.trim().slice(0, 40) : null;
   return { per100, servingSize, perServing };
 }
+// ADR-035: één OFF-koppeling (EAN + fullName + optioneel nutrition/offImageUrl) valideren
+function normalizeOffLink(v) {
+  if (!v || typeof v !== "object") return null;
+  const ean = normalizeEan(v.ean);
+  const fullName = typeof v.fullName === "string" && v.fullName.trim() ? v.fullName.trim().slice(0, 160) : null;
+  if (!ean || !fullName) return null;
+  const nutrition = normalizeNutrition(v.nutrition);
+  const offImageUrl = typeof v.offImageUrl === "string" && v.offImageUrl.startsWith(OFF_IMG_PREFIX) ? v.offImageUrl.slice(0, 300) : null;
+  return { ean, fullName, ...(nutrition ? { nutrition } : {}), ...(offImageUrl ? { offImageUrl } : {}) };
+}
+// ADR-035: variantenlijst (meerdere EAN's/productnamen per product) — max 10, dedup per EAN,
+// en nooit gelijk aan de hoofd-EAN. De hoofdlink (`ean`) is het voorkeurproduct (foto bij de naam).
+function normalizeVariants(arr, mainEan) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set(mainEan ? [mainEan] : []);
+  const out = [];
+  for (const v of arr) {
+    const n = normalizeOffLink(v);
+    if (!n || seen.has(n.ean) || out.length >= 10) continue;
+    seen.add(n.ean);
+    out.push(n);
+  }
+  return out;
+}
 export function normalizeProducts(arr) {
   const out = [];
   const seen = new Set();
@@ -146,6 +170,7 @@ export function normalizeProducts(arr) {
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
       ...(typeof p.offImageUrl === "string" && p.offImageUrl.startsWith(OFF_IMG_PREFIX) ? { offImageUrl: p.offImageUrl.slice(0, 300) } : {}), // #48: OFF-foto-URL (allowlist-prefix)
+      ...(() => { const vs = normalizeVariants(p.variants, normalizeEan(p.ean)); return vs.length ? { variants: vs } : {}; })(), // ADR-035: extra gekoppelde varianten (EAN's/productnamen)
       ...(typeof p.updatedAt === "number" ? { updatedAt: p.updatedAt } : {}),
       ...(p.timetag != null ? { timetag: p.timetag } : {}), // #58: timetag bewaren (raw; genormaliseerd bij gebruik via TT)
     });

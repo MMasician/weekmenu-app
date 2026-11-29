@@ -9,7 +9,7 @@ import { t } from "../i18n/index.js";
 
 export function createShoppingTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
+  const { addCat, addExtraRowFn, anyScaled, catsOpen, checked, done, extraItems, extraSuggest, infoOpen, listRows, marketChip, markets, maxShopDays, mealOk, mealWarn, moveCat, newCat, newExtra, openProdCard, prodImgOf, processChecked, products, removeCat, scaledFactors, setCatsOpen, setChecked, setExtraItems, setExtraSuggest, setInfoOpen, setNewCat, setNewExtra, setShopDays, setShopInfoOpen, setShopMarkets, settings, shopCats, shopDaysEff, shopDone, shopInfoOpen, shopMarketsEff, stock, todayLabel, totalItems, unfilteredCount, visibleRows } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderShoppingTab = () => (
@@ -165,6 +165,7 @@ export function createShoppingTab(ctx) {
             const keys = r.keys || [r.key];
             const isChecked = keys.every((k) => checked[k]);
             const showDate = r.dayKeys && r.dayKeys.length > 0 && (r.cat === "groente" || r.cat === "zuivel" || r.src === "noing");
+            const pimg = prodImgOf(r.pid); // ADR-035: foto van het voorkeurproduct bij de naam
             return (
               <div key={r.key}>
                 <label className="flex items-center gap-3 px-3 py-2 cursor-pointer">
@@ -174,7 +175,8 @@ export function createShoppingTab(ctx) {
                     onChange={(e) => setChecked({ ...checked, ...Object.fromEntries(keys.map((k) => [k, e.target.checked])) })}
                     className="w-4 h-4 accent-emerald-600"
                   />
-                  <span className={`text-sm ${isChecked ? "line-through text-stone-300" : ""}`}>
+                  <span className={`text-sm flex items-center gap-1.5 ${isChecked ? "line-through text-stone-300" : ""}`}>
+                    {pimg && <img src={pimg} alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />}
                     {r.origLabel ? (
                       <span>
                         <span className="line-through text-stone-300">{r.origLabel}</span>

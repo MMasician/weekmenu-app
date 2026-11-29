@@ -115,9 +115,6 @@ export function useAppStore() {
   // ADR-034: page/count/cat/loadingMore = paginatie + categorie-filter van de OFF-zoekopdracht
   const [offDraft, setOffDraft] = useState({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false }); // werkstate koppelen/zoeken-sheet
   const [offScanning, setOffScanning] = useState(false); // barcode-scanner actief (indien ondersteund)
-  const [offDiag, setOffDiag] = useState([]); // #89: diagnoseresultaten in het OFF-sheet (sessie-only, niet gepersisteerd)
-  const [offDiagOpen, setOffDiagOpen] = useState(false); // #89: diagnose-paneel open?
-  const [offDiagBusy, setOffDiagBusy] = useState(false); // #89: er loopt een probe
   // #91: bij een netwerkfout ("Failed to fetch"/"geen response") automatisch opnieuw proberen met
   // oplopende wachttijd — de eerste cross-origin call vlak na openen van het sheet/app kan even
   // falen (bv. net na een service-worker-update), terwijl dezelfde call later wel lukt (#89-diagnose)
@@ -481,7 +478,6 @@ export function useAppStore() {
         if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
       }
     }
-    setOffDiagOpen(true);
     setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
   }
   // ADR-034: zoeken start alleen via een expliciete knop (of Enter) — geen request per letter.
@@ -535,7 +531,6 @@ export function useAppStore() {
         if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
       }
     }
-    setOffDiagOpen(true);
     setOffDraft((d) => (d.q === query && d.cat === cat ? { ...d, loading: false, loadingMore: false, error: offErrMsg(lastErr) } : d));
   }
   // ADR-034: "Meer laden" — volgende pagina van de huidige zoekopdracht bijladen
@@ -545,30 +540,7 @@ export function useAppStore() {
     if (q.length < 2) return;
     void offSearch(q, { append: true, cat: offDraft.cat });
   }
-  // #89: diagnose-probe draaien (testknop in het OFF-sheet); resultaat als logregel bovenaan de lijst
-  async function runOffDiag(kind) {
-    if (!OFF) return;
-    setOffDiagBusy(true);
-    try {
-      const prod = offLinkFor ? products.find((p) => p.id === offLinkFor) : null;
-      const q = String(offDraft.q || (prod && prod.name) || "").trim();
-      // #91: foto-probes gebruiken een echte foto-URL (gekoppeld product of eerste zoekresultaat), geen test-URL
-      const imgUrl = (prod && prod.offImageUrl) || (offDraft.results && offDraft.results[0] && offDraft.results[0].imageUrl) || null;
-      const r = await OFF.runDiag(kind, { q, imgUrl, ean: offDraft.ean });
-      const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
-      setOffDiag((list) => [
-        { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
-        ...list,
-      ].slice(0, 30));
-      // #91: een geslaagde search-probe ververst meteen de resultaten (wist evt. een oude foutmelding)
-      if (r.ok && (kind === "fetch-search" || kind === "fetch-bare") && q.length >= 2) void offSearch(q);
-    } finally {
-      setOffDiagBusy(false);
-    }
-  }
-  function clearOffDiag() {
-    setOffDiag([]);
-  }
+  // ADR-035: diagnose-paneel (#89) verwijderd — niet meer nodig na ADR-034 (knoppen ipv per-letter requests)
   async function offScan() {
     // Barcode-scannen alleen als de browser BarcodeDetector + camera ondersteunt; anders handmatige EAN-invoer
     const BD = typeof globalThis !== "undefined" ? globalThis.BarcodeDetector : null;
@@ -617,16 +589,85 @@ export function useAppStore() {
       });
     } catch (e) { /* foto niet beschikbaar -> alleen de URL bewaren */ }
   }
-  async function offPick(prod) {
+  // ADR-035: foto bij een product = foto van het VOORKEURproduct (hoofdlink `ean`)
+  function prodImgOf(pid) {
+    const p = pid && prodById[pid];
+    if (!p || !p.ean) return null;
+    return prodImgs[p.ean] || p.offImageUrl || null;
+  }
+  // ADR-035: offPick(prod) = hoofdlink (voorkeurproduct); offPick(prod, true) = als extra variant
+  // toevoegen (sheet blijft open om evt. meerdere varianten te koppelen). Bij een nieuwe hoofdlink
+  // schuift de oude hoofdlink door naar de varianten.
+  async function offPick(prod, asVariant) {
     const pid = offLinkFor;
     const p = pid && prodById[pid];
     if (!p || !prod || !prod.ean || !OFF) return;
-    const imageUrl = prod.imageUrl || p.offImageUrl || null;
+    const imageUrl = prod.imageUrl || null;
     await saveOffImage(prod.ean, imageUrl);
-    setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl } : x)));
+    if (asVariant || (p.ean && p.ean !== prod.ean)) {
+      setProducts((ps) => ps.map((x) => {
+        if (x.id !== pid) return x;
+        const variants = Array.isArray(x.variants) ? x.variants : [];
+        if (x.ean === prod.ean || variants.some((v) => v.ean === prod.ean) || variants.length >= 10) return x;
+        const v = { ean: prod.ean, fullName: prod.fullName || prod.ean, ...(prod.nutrition ? { nutrition: prod.nutrition } : {}), ...(imageUrl ? { offImageUrl: imageUrl } : {}) };
+        return { ...x, variants: [...variants, v] };
+      }));
+      setPnToast({ msg: t("Variant toegevoegd: {naam}", { naam: prod.fullName || prod.ean }), canUndo: false });
+      return; // sheet blijft open
+    }
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      let variants = (Array.isArray(x.variants) ? x.variants : []).filter((v) => v.ean !== prod.ean);
+      if (x.ean && x.ean !== prod.ean && !variants.some((v) => v.ean === x.ean)) {
+        variants = [...variants, { ean: x.ean, fullName: x.fullName || x.ean, ...(x.nutrition ? { nutrition: x.nutrition } : {}), ...(x.offImageUrl ? { offImageUrl: x.offImageUrl } : {}) }];
+      }
+      const next = { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl || x.offImageUrl || null };
+      if (variants.length) next.variants = variants; else delete next.variants;
+      return next;
+    }));
     setOffLinkFor(null);
     setOffDraft({ ean: "", q: "", results: [], loading: false, error: null, restricted: false, page: 1, count: 0, cat: "", loadingMore: false });
     setPnToast({ msg: t("Product gekoppeld aan Open Food Facts: {naam}", { naam: prod.fullName || p.name }), canUndo: false });
+  }
+  // ADR-035: variant verwijderen (incl. gecachete foto)
+  async function offRemoveVariant(pid, ean) {
+    const p = pid && prodById[pid];
+    if (!p || !ean) return;
+    if (GF) { try { await GF.deleteProductImage(ean); } catch (e) { /* ignore */ } }
+    setProdImgs((m) => {
+      if (m[ean]) URL.revokeObjectURL(m[ean]);
+      const n = { ...m };
+      delete n[ean];
+      return n;
+    });
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const rest = (Array.isArray(x.variants) ? x.variants : []).filter((v) => v.ean !== ean);
+      const next = { ...x };
+      if (rest.length) next.variants = rest; else delete next.variants;
+      return next;
+    }));
+    setPnToast({ msg: t("Variant verwijderd."), canUndo: false });
+  }
+  // ADR-035: variant promoveren tot voorkeurproduct (oude hoofdlink wordt variant)
+  async function offPromoteVariant(pid, ean) {
+    const p = pid && prodById[pid];
+    if (!p || !ean || !Array.isArray(p.variants)) return;
+    const v = p.variants.find((x) => x.ean === ean);
+    if (!v) return;
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const rest = (x.variants || []).filter((y) => y.ean !== ean);
+      let variants = rest;
+      if (x.ean && x.ean !== ean) {
+        variants = [...rest, { ean: x.ean, fullName: x.fullName || x.ean, ...(x.nutrition ? { nutrition: x.nutrition } : {}), ...(x.offImageUrl ? { offImageUrl: x.offImageUrl } : {}) }];
+      }
+      const next = { ...x, ean: v.ean, fullName: v.fullName, ...(v.nutrition ? { nutrition: v.nutrition } : {}), ...(v.offImageUrl ? { offImageUrl: v.offImageUrl } : {}) };
+      if (variants.length) next.variants = variants; else delete next.variants;
+      return next;
+    }));
+    await ensureProdFoto(ean);
+    setPnToast({ msg: t("Nu het voorkeurproduct (foto bij de naam)."), canUndo: false });
   }
   async function offRefresh(pid) {
     const p = pid && prodById[pid];
@@ -649,14 +690,20 @@ export function useAppStore() {
   async function offUnlink(pid) {
     const p = pid && prodById[pid];
     if (!p) return;
-    if (p.ean && GF) { try { await GF.deleteProductImage(p.ean); } catch (e) { /* ignore */ } }
+    // ADR-035: hoofdlink + alle varianten ontkoppelen (incl. gecachete foto's)
+    const eans = [p.ean, ...(Array.isArray(p.variants) ? p.variants.map((v) => v.ean) : [])].filter(Boolean);
+    if (GF) { for (const e of eans) { try { await GF.deleteProductImage(e); } catch (err) { /* ignore */ } } }
     setProdImgs((m) => {
-      if (p.ean && m[p.ean]) URL.revokeObjectURL(m[p.ean]);
       const n = { ...m };
-      if (p.ean) delete n[p.ean];
+      eans.forEach((e) => { if (n[e]) URL.revokeObjectURL(n[e]); delete n[e]; });
       return n;
     });
-    setProducts((ps) => ps.map((x) => (x.id === pid ? { ...x, ean: null, fullName: null, nutrition: null, offImageUrl: null } : x)));
+    setProducts((ps) => ps.map((x) => {
+      if (x.id !== pid) return x;
+      const next = { ...x, ean: null, fullName: null, nutrition: null, offImageUrl: null };
+      delete next.variants;
+      return next;
+    }));
     setOffDetailFor(null);
     setPnToast({ msg: t("Koppeling met Open Food Facts verwijderd."), canUndo: false });
   }
@@ -1852,6 +1899,6 @@ export function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearOffDiag, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, runOffDiag, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
