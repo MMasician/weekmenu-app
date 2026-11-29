@@ -25,7 +25,8 @@ export function createRecipesTab(ctx) {
             className="flex-1 text-left min-w-0"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-sm">
+              <span className="font-medium text-sm flex items-center gap-2">
+                {dishImgs[r.id] && <img src={dishImgs[r.id]} alt="" style={{ width: "1.75rem", height: "1.75rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 }} />}
                 {r.name}
                 {inMenu && <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">deze week</span>}
                 {(r.ingredients || []).filter(Boolean).length === 0 && (

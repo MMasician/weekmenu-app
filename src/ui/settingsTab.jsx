@@ -308,7 +308,10 @@ export function createSettingsTab(ctx) {
           {catOpen && (
             <button type="button" className={`chip${mergePickMode ? " on" : ""}`} title="Producten zelf selecteren om samen te voegen" onClick={() => setMergePickMode((m) => !m)}>☑ Selecteer</button>
           )}
-          {infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten)."))}
+          {catOpen && mergeSelect.length >= 2 && (
+            <button type="button" className="chip on" title="Geselecteerde producten samenvoegen" onClick={startMerge}>{t("Samenvoegen… ({n})", { n: mergeSelect.length })}</button>
+          )}
+          {infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags."))}
         </div>
         {catOpen && (
         <div>
@@ -330,6 +333,16 @@ export function createSettingsTab(ctx) {
               {c}
             </button>
           ))}
+          {!shopCats.includes("overig") && (
+            <button
+              type="button"
+              className={`chip${catFilters.includes("overig") ? " on" : ""}`}
+              title="Producten zonder categorie (overig)"
+              onClick={() => setCatFilters((f) => (f.includes("overig") ? f.filter((x) => x !== "overig") : [...f, "overig"]))}
+            >
+              overig
+            </button>
+          )}
         </div>
         <div className="divide-y divide-stone-100 border border-stone-100 rounded-xl mt-2">
           {filteredProducts.map((p) => (

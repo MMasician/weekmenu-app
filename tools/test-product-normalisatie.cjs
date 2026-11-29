@@ -339,5 +339,28 @@ const SEED_MERGE = {
   check("#80 UI: klik op de chip verwijdert de of-tag", (r.ingredients[0].tags || []).length === 0);
 }
 
+// ---------- App-UI 3 (#84): toast-symbolen echt tonen, ✕ sluit zonder undo, header toont merge-knop bij ≥2 selects ----------
+{
+  const t = makeApp(SEED_MERGE);
+  t.findTab("Instellingen").props.onClick();
+  t.btnByTitle("Productcatalogus").props.onClick();
+  t.btnByTitle("Producten zelf selecteren om samen te voegen").props.onClick();
+  const catBoxes = () => t.findAll((n) => n.type === "input" && n.props.type === "checkbox" && n.props.title === "Selecteer om samen te voegen");
+  catBoxes()[1].props.onChange();
+  catBoxes()[2].props.onChange();
+  const headMerge = t.findBtn((n) => String(n.props.title || "") === "Geselecteerde producten samenvoegen");
+  check("#84 UI: header toont 'Samenvoegen… (2)' zodra 2 producten geselecteerd", !!headMerge && JSON.stringify(headMerge.children || []).indexOf("Samenvoegen… (2)") !== -1);
+  headMerge.props.onClick();
+  const confirm = t.findBtn((n) => String(n.props.className || "").indexOf("btn-primary") !== -1 && JSON.stringify(n.children || []).indexOf("Samenvoegen") !== -1 && JSON.stringify(n.children || []).indexOf("…") === -1);
+  confirm.props.onClick();
+  let h = t.html();
+  check("#84 UI: toast toont echt ⟲-symbool (geen letterlijke \\u27f2) bij 'Ongedaan maken'", h.indexOf("⟲ Ongedaan maken") !== -1 && h.indexOf("\\u27f2") === -1);
+  const closeBtn = t.btnByTitle("Melding sluiten (wijziging blijft)");
+  check("#84 UI: toast heeft ✕-sluitknop (title 'Melding sluiten (wijziging blijft)')", !!closeBtn && JSON.stringify(closeBtn.children || []).indexOf("✕") !== -1);
+  closeBtn.props.onClick();
+  h = t.html();
+  check("#84 UI: ✕ sluit de melding ZONDER undo — merge blijft staan", h.indexOf("Ongedaan maken") === -1 && t.productsState().length === 2 && t.recipesState().find((x) => x.id === "r-pasta").ingredients[0].pid === "p-paprika");
+}
+
 console.log(fails === 0 ? "\nALLE PRODUCTNORMALISATIE-TESTS GESLAAGD" : `\n${fails} TEST(S) GEFAALD`);
 process.exit(fails === 0 ? 0 : 1);

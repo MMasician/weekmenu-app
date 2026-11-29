@@ -213,6 +213,17 @@ const SEED = {
   link.props.onClick();
   h = t.html();
   check("klik op catalogus-naam opent product-kaart", h.indexOf("Opslaan") !== -1);
+  // #84: filterrij bevat ook 'overig'-chip (producten zonder categorie filterbaar)
+  t.inputByPlaceholder("Zoek product…").props.onChange({ target: { value: "" } }); // zoekterm wissen
+  const overigChip = t.findBtn((n) => n.children && n.children.length === 1 && n.children[0] === "overig" && String(n.props.className || "").indexOf("chip") !== -1);
+  check("#84: filterrij heeft 'overig'-chip", !!overigChip);
+  overigChip.props.onClick();
+  h = t.html();
+  check("#84: filter op overig toont overig-producten (Paprika) en verbergt zuivel (Melk)", h.indexOf("Paprika") !== -1 && h.indexOf("Melk") === -1);
+  t.findBtn((n) => n.children && n.children.length === 1 && n.children[0] === "overig" && String(n.props.className || "").indexOf("chip") !== -1).props.onClick(); // weer uit
+  h = t.html();
+  check("#84: overig-filter uit -> Melk (zuivel) weer zichtbaar", h.indexOf("Melk") !== -1);
+
   const del = t.btnByText("Verwijderen"); // knop in de open product-kaart
   check("Verwijderen-knop aanwezig in de kaart", !!del);
   del.props.onClick();

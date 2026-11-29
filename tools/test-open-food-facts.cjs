@@ -396,6 +396,8 @@ async function main() {
     eanInput2.props.onKeyDown({ key: 'Enter', preventDefault() {} });
     await tick(); await tick(); await tick();
     check('#48 UI: offline (geen fetch) -> foutmelding "Ophalen mislukt (offline of rate limit)"', t.html().indexOf('Ophalen mislukt (offline of rate limit)') !== -1);
+    check('#84 UI: bij foutmelding verschijnt knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
+    check('#84 UI: hint dat OFF alleen online is', t.html().indexOf('alleen online bereikbaar') !== -1);
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================
