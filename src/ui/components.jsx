@@ -33,6 +33,82 @@ export function highlightMatch(name, q) {
   );
 }
 
+// ---- ADR-036: gedeelde componenten voor een consistente look-and-feel over alle tabs ----
+
+// Titelbalk per tab: titel links (truncate, dus nooit overlap met de iconen rechts).
+export function TitleBar({ title, icons }) {
+  return (
+    <div className="titlebar">
+      <span className="tt">{title}</span>
+      <span className="tb-icons">{icons}</span>
+    </div>
+  );
+}
+
+// Vlag-icoon als inline SVG (werkt offline en op elk platform; emoji-vlaggen tonen
+// op sommige platformen, bijv. Windows, alleen twee letters).
+let flagSeq = 0;
+export function FlagIcon({ code, w = 20, h = 14 }) {
+  const flagCode = code === "en" ? "gb" : code; // LANGUAGES gebruikt "en" voor English
+  const id = "fl-" + flagCode + "-" + flagSeq++;
+  const clip = <clipPath id={id}><rect width={w} height={h} rx="3" /></clipPath>;
+  const border = <rect width={w} height={h} rx="3" fill="none" stroke="rgba(0,0,0,.3)" />;
+  let body;
+  if (flagCode === "gb") {
+    body = (
+      <g clipPath={`url(#${id})`}>
+        <rect width={w} height={h} fill="#012169" />
+        <path d={`M0 0 L${w} ${h} M${w} 0 L0 ${h}`} stroke="#ffffff" strokeWidth={h * 0.3} />
+        <path d={`M0 0 L${w} ${h} M${w} 0 L0 ${h}`} stroke="#C8102E" strokeWidth={h * 0.12} />
+        <rect x={w / 2 - w * 0.17} width={w * 0.34} height={h} fill="#ffffff" />
+        <rect y={h / 2 - h * 0.2} width={w} height={h * 0.4} fill="#ffffff" />
+        <rect x={w / 2 - w * 0.1} width={w * 0.2} height={h} fill="#C8102E" />
+        <rect y={h / 2 - h * 0.11} width={w} height={h * 0.22} fill="#C8102E" />
+      </g>
+    );
+  } else {
+    const stripes = { nl: ["#AE1C28", "#ffffff", "#21468B"], fr: ["#0055A4", "#ffffff", "#EF4135"], de: ["#1c1917", "#DD0000", "#FFCE00"] };
+    const s = stripes[flagCode] || stripes.nl;
+    const horiz = flagCode === "nl" || flagCode === "de";
+    body = (
+      <g clipPath={`url(#${id})`}>
+        {s.map((c, i) =>
+          horiz ? <rect key={i} y={(h / 3) * i} width={w} height={h / 3} fill={c} />
+                : <rect key={i} x={(w / 3) * i} width={w / 3} height={h} fill={c} />
+        )}
+      </g>
+    );
+  }
+  return (
+    <svg className="flagicon" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
+      <defs>{clip}</defs>
+      {body}
+      {border}
+    </svg>
+  );
+}
+
+// Inklapbare sectiekaart (Instellingen): klaprij-kop + inhoud alleen als open.
+// `right` = extra knoppen rechts in de kop (buiten de klapknop, dus geen geneste buttons).
+export function SectionCard({ title, count = null, infoBtn = null, open, onToggle, toggleTitle = null, right = null, content }) {
+  return (
+    <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
+      <div className="klaprow">
+        <button type="button" className="klaphead" onClick={onToggle} title={toggleTitle || (open ? "Inklappen" : "Uitklappen")}>
+          <span className="chev">{open ? "\u25BE" : "\u25B8"}</span>
+          <span className="kt">{title}</span>
+          {count != null && <span className="kc">{count}</span>}
+        </button>
+        <span className="kright">
+          {right}
+          {infoBtn}
+        </span>
+      </div>
+      {open && <div className="mt-2">{content()}</div>}
+    </div>
+  );
+}
+
 // ---- schalen van hoeveelheden per dag (ADR-012) ----
 // factor = eters die dag / householdSize. Alleen "<getal> <eenheid>..." schaalt mee;
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.

@@ -85,8 +85,8 @@
 - **Betekent keuze A dat dit de enige componenten zijn?** Ja: één vaste componentenset (titelbalk, klaprij, chip, tag, primary/ghost-knop, iconbtn, invoervelden) die op alle 5 tabs identiek is; alleen de inhoud per tab verschilt.
 - **Hoe ziet het weekmenu eruit?** Zie `r2-01` (volledig) en frame 1 van `r2-08`.
 
-## Na akkoord (implementatie, aparte PR)
+## Na akkoord — geïmplementeerd in PR #101 (ADR-036, `docs/adr/ADR-036-consistente-ui.md`)
 
 - `styles.css`: titelbalk-/klaprij-/pulldown-componenten + (bij strategie A) `--accent`/`--accent-soft` per `[data-theme]`, of (strategie B) missende `emerald-*` overrides aanvullen.
 - `src/App.jsx` + `src/ui/*.jsx`: titelbalk per tab; instellingen-secties als klapblokken (state in `store.js`); deel- en taal-pulldowns in de titelbalk (bestaande `delenOpen`/`importShareFile`/`updateSettings({language})` hergebruiken; vlag-icoon uit `settings.language`).
-- `docs/SPECS.md` + evt. nieuw ADR; tests in `tools/test-instellingen.cjs` (en evt. `test-tabicoontjes.cjs`); `npm run build` (app.js synchroon) + `npm run verify` groen; cache-bump (`CACHE_VERSION` + `?v=`).
+- Gerealiseerd: `docs/SPECS.md` + `docs/adr/ADR-036-consistente-ui.md`; tests in `tools/test-consistente-ui.cjs` + aanpassingen in bestaande testbestanden; `npm run build` (app.js synchroon) + `npm test`/`lint`/`typecheck` groen; cache-bump `weekmenu-app-v39` (`sw.js` + `?v=39` in `index.html`).

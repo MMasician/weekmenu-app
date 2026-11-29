@@ -43,9 +43,17 @@ export const THEMES = [
   { key: "kerstmis", label: "\uD83C\uDF84 Kerstmis", dots: ["#7f1d1d", "#166534", "#fbbf24"] },
 ];
 export const THEME_KEYS = THEMES.map((t) => t.key);
+// ADR-036: sinterklaas-settings-icoon is een puntige mijter met geel kruis (inline SVG,
+// geen kerstman-emoji). App.jsx rendert een string die met "<svg" begint als inline SVG.
+export const SINTERKLAAS_MIJTER_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="1.05em" height="1.05em">' +
+  '<path d="M3 14 L3 6.5 Q3 1.5 8 1.5 Q13 1.5 13 6.5 L13 14 Z" fill="#fafaf9" stroke="#dc2626" stroke-width="1.1"/>' +
+  '<rect x="7.2" y="3.6" width="1.6" height="7.4" fill="#fbbf24"/>' +
+  '<rect x="4.9" y="6" width="6.2" height="1.6" fill="#fbbf24"/>' +
+  '<rect x="2.6" y="13" width="10.8" height="2.2" rx="1.1" fill="#dc2626"/></svg>';
 export const THEME_TAB_ICONS = {
   standaard: { menu: "\uD83D\uDCC5", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: "\u2699\uFE0F" },
-  sinterklaas: { menu: "\uD83C\uDF81", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: "\uD83C\uDF85" },
+  sinterklaas: { menu: "\uD83C\uDF81", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: SINTERKLAAS_MIJTER_SVG },
   kerstmis: { menu: "\uD83C\uDF84", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83C\uDF81", settings: "\u2699\uFE0F" },
 };
 export const THEME_META = { standaard: "#059669", donker: "#1c1917", roze: "#db2777", sinterklaas: "#2e1065", kerstmis: "#7f1d1d" };

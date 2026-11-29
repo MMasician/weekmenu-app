@@ -64,7 +64,7 @@ function make(seed) {
   t.findTab("Voorraad").props.onClick();
   let nt = t.textsOf(t.nav());
   check("na klik op Voorraad: label 'Voorraad' actief, 'Weekmenu' weg", nt.indexOf("Voorraad") !== -1 && nt.indexOf("Weekmenu") === -1);
-  check("voorraad-tab rendert (Locaties)", t.html().indexOf("Locaties") !== -1);
+  check("voorraad-tab rendert met titelbalk 'Voorraad' (ADR-036)", t.html().indexOf("titlebar") !== -1 && t.html().indexOf("Voorraad") !== -1);
   check("actieve tabknop heeft de donkere pill", String(t.findTab("Voorraad").props.className).indexOf("bg-stone-800") !== -1);
   t.findTab("Weekmenu").props.onClick();
   check("terug naar Weekmenu werkt", t.textsOf(t.nav()).indexOf("Weekmenu") !== -1);
@@ -89,7 +89,8 @@ function make(seed) {
   check("#40: kerstmis-tabicoontjes (🎄 📖 📦 🎁 ⚙️)", JSON.stringify(iconsK) === JSON.stringify(["\uD83C\uDF84", "\uD83D\uDCD6", "\uD83D\uDCE6", "\uD83C\uDF81", "\u2699\uFE0F"]));
   const sint = make({ settings: { theme: "sinterklaas" } });
   const iconsS = sint.tabButtons().map((b) => b.children[0].children[0]);
-  check("#40: sinterklaas-tabicoontjes (🎁 📖 📦 🛒 🎅)", JSON.stringify(iconsS) === JSON.stringify(["\uD83C\uDF81", "\uD83D\uDCD6", "\uD83D\uDCE6", "\uD83D\uDED2", "\uD83C\uDF85"]));
+  const sintSettings = JSON.stringify(iconsS[4]);
+  check("#40: sinterklaas-tabicoontjes (\uD83C\uDF81 \uD83D\uDCD6 \uD83D\uDCE6 \uD83D\uDED2 + mijter-svg als settings-icoon, ADR-036)", JSON.stringify(iconsS.slice(0, 4)) === JSON.stringify(["\uD83C\uDF81", "\uD83D\uDCD6", "\uD83D\uDCE6", "\uD83D\uDED2"]) && sintSettings.indexOf("<svg") !== -1 && sintSettings.indexOf("fbbf24") !== -1);
   const donker = make({ settings: { theme: "donker" } });
   const iconsD = donker.tabButtons().map((b) => b.children[0].children[0]);
   check("#40: donker/roze/standaard gebruiken de standaard-icoontjes", JSON.stringify(iconsD) === JSON.stringify(TAB_ICONS));

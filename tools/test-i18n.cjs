@@ -68,29 +68,24 @@ for (const [lang, tab, gen] of [["fr", "Menu de la semaine", "Générer le menu 
   check("ongeldige taal 'xx' -> NL tablabels", !!t.findTab("Weekmenu") && !!t.findTab("Instellingen"));
 }
 
-// ---------- 5. Schakelen via Instellingen: klik op English-radio -> GUI wordt Engels ----------
+// ---------- 5. Schakelen via Instellingen: taal-pulldown (vlag-icoon in titelbalk, ADR-036) ----------
 {
   const t = make({});
   t.findTab("Instellingen").props.onClick();
-  let radio = null;
-  t.walk(t.render(), (n) => {
-    if (!radio && n && n.type === "input" && n.props.type === "radio" && n.props.name === "language") {
-      // label-tekst van het bijbehorende label найти we via de parent;we pakken de radios op code
-    }
-  });
-  // vind alle language-radios met hun label-tekst
-  const radios = [];
-  t.walk(t.render(), (n) => { if (n && n.type === "input" && n.props.type === "radio" && n.props.name === "language") radios.push(n); });
-  check("taal-kaart: 4 radio's (nl/en/fr/de)", radios.length === 4);
-  check("taal-kaart: nl default geselecteerd", radios.length === 4 && radios[0].props.checked === true);
-  radios[1].props.onChange(); // English
+  const flagBtn = () => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "").indexOf("flagbtn") !== -1) f = n; }); return f; };
+  const langItem = (label) => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "").indexOf("pitem") !== -1 && JSON.stringify(n.children || []).indexOf(label) !== -1) f = n; }); return f; };
+  check("titelbalk: vlag-icoon (inline SVG, geen 2-letter-emoji) van actieve taal", !!flagBtn() && JSON.stringify(flagBtn().children || []).indexOf('"svg"') !== -1);
+  flagBtn().props.onClick();
+  let h = t.html();
+  check("taal-pulldown open: vlaggen bij alle 4 talen + vinkje bij nl", (h.match(/flagicon/g) || []).length >= 5 && !!langItem("Nederlands") && langItem("Nederlands").props.className.indexOf("on") !== -1);
+  check("taal-pulldown: 4 pitems (Nederlands/English/Français/Deutsch)", !!langItem("Nederlands") && !!langItem("English") && !!langItem("Français") && !!langItem("Deutsch"));
+  langItem("English").props.onClick();
   check("na klik English: tablabels Engels", ["Week menu", "Recipes", "Stock", "Shopping", "Settings"].every((l) => t.findTab(l)));
   check("na klik English: settings.language = 'en' in state", t.m.hooks.state.some((s) => s && s.language === "en"));
+  check("vlag-icoon in titelbalk wisselt mee (GB-kleur #012169)", JSON.stringify(flagBtn().children || []).indexOf("012169") !== -1);
   // terug naar Nederlands
-  t.findTab("Settings").props.onClick();
-  const radios2 = [];
-  t.walk(t.render(), (n) => { if (n && n.type === "input" && n.props.type === "radio" && n.props.name === "language") radios2.push(n); });
-  radios2[0].props.onChange();
+  flagBtn().props.onClick();
+  langItem("Nederlands").props.onClick();
   check("terug naar Nederlands werkt", !!t.findTab("Weekmenu") && !!t.findTab("Instellingen"));
 }
 

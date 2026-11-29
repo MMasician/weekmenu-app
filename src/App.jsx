@@ -14,7 +14,7 @@ import { t } from "./i18n/index.js";
 // de hele boom kan uitvouwen; alle hooks blijven in useAppStore.
 export default function App() {
   const ctx = useAppStore();
-  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
+  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, importShareFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
   const tabIcons = THEME_TAB_ICONS[settings.theme] || THEME_TAB_ICONS.standaard; // #40: feestthema's eigen iconen
   const tabs = [
     { key: "menu", label: t("Weekmenu"), icon: tabIcons.menu },
@@ -48,7 +48,7 @@ export default function App() {
               aria-label={tb.label}
               className={`tabbtn ${tab === tb.key ? "bg-stone-800 text-white" : "text-stone-500 hover:bg-stone-100"}`}
             >
-              <span className="tabicon">{tb.icon}</span>
+              <span className="tabicon">{String(tb.icon).indexOf("<svg") === 0 ? <span dangerouslySetInnerHTML={{ __html: tb.icon }} /> : tb.icon}</span>
               {tab === tb.key && <span className="tablabel">{tb.label}</span>}
               {tb.key === "shopping" && totalItems > 0 && (
                 <span className="tabbadge" title={t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems })}>{`${doneItems}/${totalItems}`}</span>
@@ -58,6 +58,7 @@ export default function App() {
         </nav>
 
         <input id="dish-foto-input" type="file" accept="image/*" style={{ display: "none" }} onChange={onDishFotoFile} />
+        <input id="import-file-input" type="file" accept="application/json,.json" style={{ display: "none" }} onChange={(e) => { if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; }} />
         {mergeGroup && settingsViews.renderMergeSheet()}
         {splitFor && settingsViews.renderSplitSheet()}
         {offViews.renderOffSheets()}
