@@ -49,7 +49,7 @@ module.exports.default = function App() {
                 /*#__PURE__*/React.createElement("span", { "className": "tabbadge", "title": t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems }) }, `${doneItems}/${totalItems}`)
               ))
           ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), mergeGroup && settingsViews.renderMergeSheet(), splitFor && settingsViews.renderSplitSheet(), offViews.renderOffSheets(), pnToast && (
-          /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" }, "title": t("Wijziging terugdraaien") }, __t("⟲ Ongedaan maken")), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" }, "title": t("Melding sluiten (wijziging blijft)") }, "✕"))
+          /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" }, "title": t("Wijziging terugdraaien") }, "⟲"), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" }, "title": t("Melding sluiten (wijziging blijft)") }, "✕"))
         ), tab === "menu" && menuViews.renderMenuTab(), tab === "recipes" && recipesViews.renderRecipesTab(), tab === "stock" && stockViews.renderStockTab(), tab === "shopping" && shoppingViews.renderShoppingTab(), tab === "settings" && settingsViews.renderSettingsTab(), tab === "settings" && settingsViews.renderDelenSheets(), tab === "menu" && dateSheetOpen && menuViews.renderDateSheet(), tab === "menu" && rulesSheetOpen && menuViews.renderRulesSheet(), tab === "menu" && deviationKey && menuViews.renderDeviationSheet()))
   );
 }
@@ -493,8 +493,12 @@ function useAppStore() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       return t("Je bent offline — ophalen via Open Food Facts lukt alleen met internet.");
     }
+    if (m === "rate-limit" || m === "HTTP 429") {
+      return t("Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.");
+    }
     if (m === "Failed to fetch") {
-      return t("Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.", { fout: m });
+      // #87: cross-origin call geblokkeerd door browser (CORS) of netwerk blokkeert het domein
+      return t("Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).", { fout: m });
     }
     return t("Ophalen mislukt (offline of rate limit): {fout}", { fout: m });
   }
@@ -2821,10 +2825,11 @@ module.exports.default = {
   "Producten zonder categorie (overig)": "Producten zonder categorie (overig)",
   "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan \"Samenvoegen…\" — jij kiest de kanjer en de per-recept tags.",
   "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.",
-  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.",
   "Probeer opnieuw": "Probeer opnieuw",
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.",
   "Categorie van dit product": "Categorie van dit product",
+  "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.",
+  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).",
 };
 
 },
@@ -3172,7 +3177,6 @@ module.exports.default = {
   "✓ Naam (A–Z)": "✓ Name (A–Z)",
   "✕ Foto verwijderen": "✕ Remove photo",
   "➖ Niets nieuws in dit bestand.": "🖶 Nothing new in this file.",
-  "⟲ Ongedaan maken": "↲ Undo",
   "＋ Ingrediënt toevoegen": "+ Add ingredient",
   "＋ Locatie toevoegen": "+ Add location",
   "＋ Product toevoegen": "+ Add product",
@@ -3274,10 +3278,11 @@ module.exports.default = {
   "Producten zonder categorie (overig)": "Products without category (other)",
   "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Every ingredient, stock product and extra item is a product here with category, unit and optional preferred supermarket. Click a name to edit (you can also split there); ✕ deletes the product (links fall back to free text). Merge: turn on ☑ Select, tick ≥ 2 products, then \"Merge…\" — you choose the keeper and the per-recipe tags.",
   "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "You are offline — fetching via Open Food Facts only works with internet.",
-  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Network error (offline or blocked): {fout} — check your internet connection. Running the app via file://? Use a local web server instead.",
   "Probeer opnieuw": "Try again",
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is only reachable online; the rest of the app works offline.",
   "Categorie van dit product": "Category of this product",
+  "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Too many calls to Open Food Facts (rate limit) — please try again in a minute.",
+  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Network error (offline, CORS-blocked or domain blocked): {fout} — Open Food Facts is only reachable online and the browser must allow the cross-origin request (this does not work via file://: use a local web server or GitHub Pages/HTTPS).",
 };
 
 },
@@ -3625,7 +3630,6 @@ module.exports.default = {
   "✓ Naam (A–Z)": "✓ Nom (A–Z)",
   "✕ Foto verwijderen": "✕ Supprimer la photo",
   "➖ Niets nieuws in dit bestand.": "🖶 Rien de nouveau dans ce fichier.",
-  "⟲ Ongedaan maken": "↲ Annuler",
   "＋ Ingrediënt toevoegen": "+ Ajouter un ingrédient",
   "＋ Locatie toevoegen": "+ Ajouter un emplacement",
   "＋ Product toevoegen": "+ Ajouter un produit",
@@ -3727,10 +3731,11 @@ module.exports.default = {
   "Producten zonder categorie (overig)": "Produits sans catégorie (autre)",
   "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Chaque ingrédient, produit de stock et article extra est ici un produit avec catégorie, unité et supermarché préféré facultatif. Cliquez sur un nom pour modifier (on peut aussi y scinder) ; ✕ supprime le produit (les liens retombent en texte libre). Fusionner : activez ☑ Sélectionner, cochez ≥ 2 produits, puis « Fusionner… » — vous choisissez le produit conservé et les étiquettes par recette.",
   "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Vous êtes hors ligne — la récupération via Open Food Facts ne fonctionne qu'avec Internet.",
-  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Erreur réseau (hors ligne ou bloqué) : {fout} — vérifiez votre connexion Internet. L'app tourne via file:// ? Utilisez plutôt un serveur web local.",
   "Probeer opnieuw": "Réessayer",
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts n'est joignable qu'en ligne ; le reste de l'app fonctionne hors ligne.",
   "Categorie van dit product": "Catégorie de ce produit",
+  "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Trop d'appels vers Open Food Facts (limite de débit) — réessayez dans une minute.",
+  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Erreur réseau (hors ligne, CORS bloqué ou domaine bloqué) : {fout} — Open Food Facts n'est accessible qu'en ligne et le navigateur doit autoriser la requête cross-origin (ça ne fonctionne pas via file:// : utilisez un serveur web local ou GitHub Pages/HTTPS).",
 };
 
 },
@@ -4078,7 +4083,6 @@ module.exports.default = {
   "✓ Naam (A–Z)": "✓ Name (A–Z)",
   "✕ Foto verwijderen": "✕ Foto entfernen",
   "➖ Niets nieuws in dit bestand.": "🖶 Nichts Neues in dieser Datei.",
-  "⟲ Ongedaan maken": "↲ Rückgängig",
   "＋ Ingrediënt toevoegen": "+ Zutat hinzufügen",
   "＋ Locatie toevoegen": "+ Ort hinzufügen",
   "＋ Product toevoegen": "+ Produkt hinzufügen",
@@ -4180,10 +4184,11 @@ module.exports.default = {
   "Producten zonder categorie (overig)": "Produkte ohne Kategorie (Sonstiges)",
   "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Jede Zutat, jeder Vorratsartikel und jeder Extra-Artikel ist hier ein Produkt mit Kategorie, Einheit und optionalem Vorzugssupermarkt. Klicke auf einen Namen zum Bearbeiten (dort kann man auch teilen); ✕ löscht das Produkt (Verknüpfungen fallen auf Freitext zurück). Zusammenführen: ☑ Auswählen an, ≥ 2 Produkte markieren, dann „Zusammenführen…“ — du wählst das bleibende Produkt und die Tags pro Rezept.",
   "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "Du bist offline — Abrufen über Open Food Facts funktioniert nur mit Internet.",
-  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Netzwerkfehler (offline oder blockiert): {fout} — prüfe deine Internetverbindung. Läuft die App über file://? Nutze stattdessen einen lokalen Webserver.",
   "Probeer opnieuw": "Erneut versuchen",
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts ist nur online erreichbar; der Rest der App funktioniert offline.",
   "Categorie van dit product": "Kategorie dieses Produkts",
+  "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Zu viele Anfragen an Open Food Facts (Rate-Limit) — versuche es in einer Minute erneut.",
+  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netzwerkfehler (offline, CORS blockiert oder Domain blockiert): {fout} — Open Food Facts ist nur online erreichbar und der Browser muss den Cross-Origin-Aufruf erlauben (über file:// funktioniert das nicht: nutze einen lokalen Webserver oder GitHub Pages/HTTPS).",
 };
 
 },
@@ -5384,8 +5389,8 @@ function createSettingsTab(ctx) {
 
   // issue #80: merge-sheet (kanjer kiezen + per-recept tag-voorstellen bewerkbaar) + split-sheet
   const renderMergeSheet = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setMergeGroup(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold" }, __t("Producten samenvoegen")), infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten."))), /*#__PURE__*/React.createElement("button", { "onClick": () => setMergeGroup(null), "className": "text-stone-400 px-1 text-lg leading-none" }, __t("\\u2715"))), mergeGroup && mergeGroup.map((p) => (
-            /*#__PURE__*/React.createElement("label", { "key": p.id, "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "kanjer", "checked": mergeKanjerId === p.id, "onChange": () => chooseKanjer(p.id) }), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate" }, p.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, usageCount(p.id), __t("\\u00d7")))
+    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setMergeGroup(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold" }, __t("Producten samenvoegen")), infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten."))), /*#__PURE__*/React.createElement("button", { "onClick": () => setMergeGroup(null), "className": "text-stone-400 px-1 text-lg leading-none" }, "✕")), mergeGroup && mergeGroup.map((p) => (
+            /*#__PURE__*/React.createElement("label", { "key": p.id, "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "kanjer", "checked": mergeKanjerId === p.id, "onChange": () => chooseKanjer(p.id) }), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate" }, p.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, usageCount(p.id), __t("×")))
           )), mergeGroup && mergeAffected().length > 0 && (
             /*#__PURE__*/React.createElement("div", { "className": "mt-3" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs font-medium text-stone-500 mb-1" }, __t("Tags per recept (voorgesteld uit de benaming — zelf aan te passen):")), mergeAffected().map((a) => (
                 /*#__PURE__*/React.createElement("label", { "key": a.key, "className": "flex items-center gap-2 py-1 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate", "title": a.recipeName + " — " + a.variantName }, a.recipeName, " · ", a.variantName), /*#__PURE__*/React.createElement("input", { "className": "w-32 border rounded-lg px-2 py-1 text-xs shrink-0", "value": mergeTagDrafts[a.key] ?? a.suggested.join(", "), "placeholder": __t("tag(s)…"), "title": __t("Tag(s) op dit ingrediënt na de merge — leeg = geen tag"), "onChange": (e) => setMergeTagDraft(a.key, e.target.value) }))

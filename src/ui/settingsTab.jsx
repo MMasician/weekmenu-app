@@ -393,13 +393,13 @@ export function createSettingsTab(ctx) {
               <div className="text-sm font-semibold">Producten samenvoegen</div>
               {infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten."))}
             </div>
-            <button onClick={() => setMergeGroup(null)} className="text-stone-400 px-1 text-lg leading-none">\u2715</button>
+            <button onClick={() => setMergeGroup(null)} className="text-stone-400 px-1 text-lg leading-none">✕</button>
           </div>
           {mergeGroup && mergeGroup.map((p) => (
             <label key={p.id} className="flex items-center gap-2 py-1 text-sm">
               <input type="radio" name="kanjer" checked={mergeKanjerId === p.id} onChange={() => chooseKanjer(p.id)} />
               <span className="flex-1 min-w-0 truncate">{p.name}</span>
-              <span className="text-xs text-stone-400">{usageCount(p.id)}\u00d7</span>
+              <span className="text-xs text-stone-400">{usageCount(p.id)}×</span>
             </label>
           ))}
           {mergeGroup && mergeAffected().length > 0 && (

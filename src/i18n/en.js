@@ -341,7 +341,6 @@ export default {
   "✓ Naam (A–Z)": "✓ Name (A–Z)",
   "✕ Foto verwijderen": "✕ Remove photo",
   "➖ Niets nieuws in dit bestand.": "🖶 Nothing new in this file.",
-  "⟲ Ongedaan maken": "↲ Undo",
   "＋ Ingrediënt toevoegen": "+ Add ingredient",
   "＋ Locatie toevoegen": "+ Add location",
   "＋ Product toevoegen": "+ Add product",
@@ -443,8 +442,9 @@ export default {
   "Producten zonder categorie (overig)": "Products without category (other)",
   "Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.": "Every ingredient, stock product and extra item is a product here with category, unit and optional preferred supermarket. Click a name to edit (you can also split there); ✕ deletes the product (links fall back to free text). Merge: turn on ☑ Select, tick ≥ 2 products, then \"Merge…\" — you choose the keeper and the per-recipe tags.",
   "Je bent offline — ophalen via Open Food Facts lukt alleen met internet.": "You are offline — fetching via Open Food Facts only works with internet.",
-  "Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.": "Network error (offline or blocked): {fout} — check your internet connection. Running the app via file://? Use a local web server instead.",
   "Probeer opnieuw": "Try again",
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is only reachable online; the rest of the app works offline.",
   "Categorie van dit product": "Category of this product",
+  "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Too many calls to Open Food Facts (rate limit) — please try again in a minute.",
+  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Network error (offline, CORS-blocked or domain blocked): {fout} — Open Food Facts is only reachable online and the browser must allow the cross-origin request (this does not work via file://: use a local web server or GitHub Pages/HTTPS).",
 };

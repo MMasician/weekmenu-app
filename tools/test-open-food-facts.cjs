@@ -1,6 +1,6 @@
 /* Tests voor issue #48 — Open Food Facts-koppeling per product:
    - src/openFoodFacts.js (UMD-module): URL-allowlist, img-allowlist, numerieke validatie,
-     JSON.parse-only, User-Agent, EAN/restricted-EAN-8, lookup/search/download met geinjecteerde fetch
+     JSON.parse-only, géén User-Agent-header (#87), EAN/restricted-EAN-8, lookup/search/download met geinjecteerde fetch
    - src/gerechtFotos.js: product-images store (v2, keyed per EAN) — gedeelde image-store met #60
    - src/domain/catalog.js: normalizeProducts bewaart/valideert ean, fullName, nutrition, offImageUrl
    - UI-flow via render-harness: product-kaart -> koppelen/zoeken-sheet -> Kies -> product aktualisiert
@@ -86,7 +86,7 @@ function makeFakeFetch(overrides) {
   const calls = [];
   const f = async (url, opts) => {
     const u = String(url);
-    calls.push({ url: u, ua: opts && opts.headers && opts.headers['User-Agent'], cache: opts && opts.cache });
+    calls.push({ url: u, ua: opts && opts.headers && opts.headers['User-Agent'], accept: opts && opts.headers && opts.headers['Accept'], headers: opts && opts.headers, cache: opts && opts.cache, mode: opts && opts.mode });
     if (overrides.throw) throw new Error(overrides.throw);
     const parts = urlParts(u);
     const host = parts.host;
@@ -169,7 +169,7 @@ async function main() {
   // ================= 1. module: exports & constanten =================
   check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'downloadImage'].every((k) => typeof OFF[k] === 'function'));
   check('#48: API host-allowlist constanten', OFF.API_HOST === 'https://world.openfoodfacts.org' && OFF.IMG_PREFIX === 'https://images.openfoodfacts.org/images/products/');
-  check('#48: beschrijvende User-Agent', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
+  check('#48/#87: USER_AGENT-const nog geëxporteerd (documentatie), maar wordt NIET meer als header meegestuurd', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
 
   // ================= 2. EAN-validatie =================
   check('#48: cleanEan strip spaties/streepjes', OFF.cleanEan(' 871 845-230 4653 ') === '8718452304653');
@@ -205,7 +205,7 @@ async function main() {
     const ff = makeFakeFetch();
     const prod = await OFF.lookupEan('8718452304653', ff.f);
     check('#48: lookupEan via fake fetch -> geparseerd product', !!prod && prod.ean === '8718452304653' && prod.nutrition.perServing.energyKcal === 59);
-    check('#48: fetchJson stuurt beschrijvende User-Agent + Accept', ff.calls.length === 1 && ff.calls[0].ua === OFF.USER_AGENT && (() => { const p = urlParts(ff.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452304653.json'; })());
+    check('#87: fetchJson stuurt GEEN User-Agent-header (verboden via fetch in browsers, kan CORS-preflight triggeren) maar wel Accept: application/json + mode cors + no-store', ff.calls.length === 1 && ff.calls[0].ua === undefined && ff.calls[0].accept === 'application/json' && ff.calls[0].mode === 'cors' && ff.calls[0].cache === 'no-store' && (() => { const p = urlParts(ff.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452304653.json'; })());
     check('#48: fetchJson gebruikt cache no-store (zoekopdrachten via query-params nooit uit HTTP-cache)', ff.calls[0].cache === 'no-store');
     check('#48: lookupEan ongeldige EAN -> null zónder fetch', (await OFF.lookupEan('123', ff.f)) === null && ff.calls.length === 1);
     let threw = null;
@@ -215,7 +215,16 @@ async function main() {
     nf.f = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
     threw = null;
     try { await OFF.lookupEan('8718452304653', nf.f); } catch (e) { threw = e; }
-    check('#48: HTTP-fout (429 rate limit) -> duidelijke fout', !!threw && /HTTP 429/.test(threw.message));
+    check('#87: HTTP 429 -> expliciete "rate-limit"-fout (wordt alszodanig in de UI gemeld)', !!threw && threw.message === 'rate-limit');
+    const e500 = async () => ({ ok: false, status: 500, text: async () => '', blob: async () => null });
+    threw = null;
+    try { await OFF.lookupEan('8718452304653', e500); } catch (e) { threw = e; }
+    check('#87: HTTP 500 -> "HTTP 500"', !!threw && threw.message === 'HTTP 500');
+    threw = null;
+    try { await OFF.fetchJson(OFF.productUrl('8718452304653'), async () => null); } catch (e) { threw = e; }
+    check('#87: fetch zonder response (null) -> "geen response"', !!threw && threw.message === 'geen response');
+    const okj = await OFF.fetchJson(OFF.productUrl('8718452304653'), async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PRODUCT_JSON) }));
+    check('#87: fetchJson ok -> body via JSON.parse', !!okj && Number(okj.status) === 1 && okj.product.code === '8718452304653');
     const sf = makeFakeFetch();
     const res = await OFF.searchProducts('appelstroop', sf.f);
     check('#48: searchProducts parseert resultatenlijst', res.length === 2 && res[0].ean === '8718452304653' && (() => { const p = urlParts(sf.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/search' && p.q === 'appelstroop'; })());
@@ -225,6 +234,10 @@ async function main() {
     const df = makeFakeFetch();
     const blob = await OFF.downloadImage(IMG, df.f, 400);
     check('#48: downloadImage vraagt de 400px-variant en geeft een blob', !!blob && blob.size === 4321 && df.calls[0].url === IMG.replace('.full.jpg', '.400.jpg'));
+    check('#87: downloadImage: mode cors en géén headers (dus géén User-Agent)', df.calls[0].mode === 'cors' && df.calls[0].headers === undefined && df.calls[0].ua === undefined);
+    threw = null;
+    try { await OFF.downloadImage(IMG, async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null }), 400); } catch (e) { threw = e; }
+    check('#87: downloadImage 429 -> "rate-limit"', !!threw && threw.message === 'rate-limit');
     check('#48: downloadImage weigert niet-allowlist URL zónder fetch', (await OFF.downloadImage('https://evil.com/x.jpg', df.f, 400)) === null && df.calls.length === 1);
   }
 
@@ -300,7 +313,7 @@ async function main() {
     await tick(); await tick(); await tick();
     h = t.html();
     check('#48 UI: EAN-lookup -> resultaat "Jumbo Appelstroop 450 g" met Kies-knop', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && !!t.btnByText('Kies'));
-    check('#48 UI: lookup alleen naar world.openfoodfacts.org met User-Agent', ff.calls.some((c) => c.ua === OFF.USER_AGENT && (() => { const p = urlParts(c.url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452304653.json'; })()));
+    check('#87 UI: lookup alleen naar world.openfoodfacts.org, zonder User-Agent-header, met mode cors', ff.calls.some((c) => c.ua === undefined && c.mode === 'cors' && (() => { const p = urlParts(c.url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452304653.json'; })()));
     check('#48 UI: geen restricted-EAN-8-waarschuwing bij EAN-13', h.indexOf('restricted circulation') === -1);
     check('#48 UI: resultaat-foto alleen via <img src> met OFF-allowlist', t.findAll((n) => n.type === 'img').every((n) => /^https:\/\/images\.openfoodfacts\.org\/images\/products\//.test(n.props.src || '') || /^blob:/.test(n.props.src || '')));
 
@@ -398,6 +411,27 @@ async function main() {
     check('#48 UI: offline (geen fetch) -> foutmelding "Ophalen mislukt (offline of rate limit)"', t.html().indexOf('Ophalen mislukt (offline of rate limit)') !== -1);
     check('#84 UI: bij foutmelding verschijnt knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
     check('#84 UI: hint dat OFF alleen online is', t.html().indexOf('alleen online bereikbaar') !== -1);
+  }
+
+  // ================= 10b. #87: 429 en 'Failed to fetch' -> specifieke, duidelijke melding in de sheet =================
+  {
+    const f429 = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: f429, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick(); await tick(); // auto-zoek -> 429
+    check('#87 UI: HTTP 429 -> melding "Te veel aanroepen naar Open Food Facts (rate limit)…"', t.html().indexOf('Te veel aanroepen naar Open Food Facts (rate limit)') !== -1);
+    check('#87 UI: bij 429 nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
+  }
+  {
+    const fFail = async () => { throw new Error('Failed to fetch'); };
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: fFail, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick(); await tick(); // auto-zoek -> Failed to fetch (bv. CORS-preflight geweigerd)
+    const h = t.html();
+    check('#87 UI: "Failed to fetch" -> CORS/netwerk-melding met {fout} en hint (file:// / lokale webserver / GitHub Pages-HTTPS)', h.indexOf('Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): Failed to fetch') !== -1 && h.indexOf('GitHub Pages/HTTPS') !== -1);
+    check('#87 UI: bij "Failed to fetch" nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================

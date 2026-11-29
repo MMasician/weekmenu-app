@@ -118,7 +118,10 @@
     return json.products.map(parseProduct).filter(Boolean).slice(0, SEARCH_PAGE_SIZE);
   }
 
-  // JSON alleen via JSON.parse (nooit eval/new Function); altijd User-Agent meesturen.
+  // JSON alleen via JSON.parse (nooit eval/new Function).
+  // #87: géén User-Agent-header meesturen — browsers verbieden/strippen die via fetch
+  // (en sommige engines triggeren er een CORS-preflight op, wat 'Failed to fetch' geeft);
+  // Accept is CORS-safelisted, dus de request blijft een 'simple request' zonder preflight.
   async function fetchJson(url, fetchImpl) {
     const safe = assertApiUrl(url);
     if (!safe) throw new Error('URL niet toegestaan: ' + String(url).slice(0, 80));
@@ -126,8 +129,10 @@
     if (!f) throw new Error('offline: geen fetch beschikbaar');
     // cache: 'no-store' — zoekopdrachten hebben query-parameters; de HTTP-cache mag
     // nooit een oudere search-response voor een andere query teruggeven (#48-fix)
-    const res = await f(safe, { headers: { 'User-Agent': USER_AGENT, 'Accept': 'application/json' }, cache: 'no-store' });
-    if (!res || !res.ok) throw new Error('HTTP ' + (res && res.status));
+    const res = await f(safe, { headers: { 'Accept': 'application/json' }, cache: 'no-store', mode: 'cors' });
+    if (!res) throw new Error('geen response');
+    if (res.status === 429) throw new Error('rate-limit');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
     return JSON.parse(text);
   }
@@ -147,8 +152,10 @@
     if (!sized) return null;
     const f = fetchImpl || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
     if (!f) throw new Error('offline: geen fetch beschikbaar');
-    const res = await f(sized, { headers: { 'User-Agent': USER_AGENT } });
-    if (!res || !res.ok) throw new Error('HTTP ' + (res && res.status));
+    const res = await f(sized, { mode: 'cors' }); // #87: geen User-Agent-header (zie fetchJson)
+    if (!res) throw new Error('geen response');
+    if (res.status === 429) throw new Error('rate-limit');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.blob();
   }
 

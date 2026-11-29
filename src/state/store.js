@@ -425,8 +425,12 @@ export function useAppStore() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       return t("Je bent offline — ophalen via Open Food Facts lukt alleen met internet.");
     }
+    if (m === "rate-limit" || m === "HTTP 429") {
+      return t("Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.");
+    }
     if (m === "Failed to fetch") {
-      return t("Netwerkfout (offline of geblokkeerd): {fout} — controleer je internetverbinding. Draai je de app via file://? Gebruik dan een lokale webserver.", { fout: m });
+      // #87: cross-origin call geblokkeerd door browser (CORS) of netwerk blokkeert het domein
+      return t("Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).", { fout: m });
     }
     return t("Ophalen mislukt (offline of rate limit): {fout}", { fout: m });
   }
