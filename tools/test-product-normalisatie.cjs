@@ -364,5 +364,55 @@ const SEED_MERGE = {
   check("#84/#87 UI: ✕ sluit de melding ZONDER undo — toast helemaal weg, merge blijft staan", h.indexOf("Ongedaan maken") === -1 && h.indexOf("⟲") === -1 && t.productsState().length === 2 && t.recipesState().find((x) => x.id === "r-pasta").ingredients[0].pid === "p-paprika");
 }
 
+
+// ---------- App-UI 4 (#89): split-sheet sluiten via ✕ / Annuleren / backdrop zonder TypeError; merge-sheet ✕ als regressie ----------
+{
+  const SEED_89 = {
+    settings: BASE_SETTINGS,
+    products: [
+      { id: "p-kaas", name: "Kaas", cat: "zuivel", market: null, unit: "g", tags: [], pack: null },
+      { id: "p-mix", name: "Bulgur/rijst", cat: "granen", market: null, unit: "g", tags: [], pack: null },
+      { id: "p-rode", name: "Rode paprika", cat: "groente", market: null, unit: null, tags: [], pack: null },
+    ],
+    recipes: [
+      { id: "r-pilav", name: "Pilav", cat: "vega", timeCat: "normaal", tags: [], bereiding: "", ingredients: [{ pid: "p-mix", amount: 200, unit: "g", name: "Bulgur/rijst", tags: [] }] },
+    ],
+    stock: [], stockLocations: [], extraItems: [], menuByDate: {}, checked: {},
+  };
+  const t = makeApp(SEED_89);
+  t.findTab("Instellingen").props.onClick();
+  t.btnByTitle("Productcatalogus").props.onClick();
+  const prodlink = t.findNode((n) => n.type === "button" && String(n.props.className || "") === "prodlink" && JSON.stringify(n.children || []).indexOf("Bulgur/rijst") !== -1);
+  check("#89 UI: prodlink 'Bulgur/rijst' gevonden", !!prodlink);
+  prodlink.props.onClick();
+  t.btnByTitle("Product splitsen in aparte producten").props.onClick();
+  check("#89 UI: split-sheet open ('Te splitsen product')", t.html().indexOf("Te splitsen product") !== -1);
+  const sheetCloseBtns = () => t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("px-1 text-lg leading-none") !== -1 && JSON.stringify(n.children || []).indexOf("\u2715") !== -1);
+  let threw = null;
+  try { sheetCloseBtns()[0].props.onClick(); } catch (e) { threw = e; }
+  check("#89 UI: ✕ sluit de split-sheet ZONDER TypeError (setSplitFor nu in ctx) en zonder split", !threw && t.html().indexOf("Te splitsen product") === -1 && t.productsState().length === 3 && !t.productsState().some((p) => p.name === "bulgur"));
+  t.btnByTitle("Product splitsen in aparte producten").props.onClick();
+  const ann = t.btnByText("Annuleren");
+  threw = null;
+  try { ann.props.onClick(); } catch (e) { threw = e; }
+  check("#89 UI: 'Annuleren' sluit de split-sheet zonder fout, product ongedeeld", !threw && t.html().indexOf("Te splitsen product") === -1 && t.productsState().length === 3);
+  t.btnByTitle("Product splitsen in aparte producten").props.onClick();
+  const backdrop = t.findNode((n) => n && n.props && String(n.props.className || "") === "backdrop" && typeof n.props.onClick === "function");
+  threw = null;
+  try { backdrop.props.onClick(); } catch (e) { threw = e; }
+  check("#89 UI: klik op de backdrop sluit de split-sheet zonder fout", !threw && t.html().indexOf("Te splitsen product") === -1);
+  // merge-sheet ✕ (regressiecheck: setMergeGroup zat al in ctx)
+  t.btnByTitle("Producten zelf selecteren om samen te voegen").props.onClick();
+  const catBoxes = () => t.findAll((n) => n.type === "input" && n.props.type === "checkbox" && n.props.title === "Selecteer om samen te voegen");
+  catBoxes()[1].props.onChange();
+  catBoxes()[2].props.onChange();
+  t.btnByText("Samenvoegen\u2026").props.onClick();
+  const kanjerRadios = () => t.findAll((n) => n.type === "input" && n.props.type === "radio" && n.props.name === "kanjer");
+  check("#89 UI: merge-sheet open (kanjer-radio's zichtbaar)", kanjerRadios().length === 2);
+  threw = null;
+  try { sheetCloseBtns()[0].props.onClick(); } catch (e) { threw = e; }
+  check("#89 UI: ✕ sluit de merge-sheet zonder fout en zonder merge (regressie)", !threw && kanjerRadios().length === 0 && t.productsState().length === 3);
+}
+
 console.log(fails === 0 ? "\nALLE PRODUCTNORMALISATIE-TESTS GESLAAGD" : `\n${fails} TEST(S) GEFAALD`);
 process.exit(fails === 0 ? 0 : 1);

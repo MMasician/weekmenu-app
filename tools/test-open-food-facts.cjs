@@ -241,6 +241,40 @@ async function main() {
     check('#48: downloadImage weigert niet-allowlist URL zónder fetch', (await OFF.downloadImage('https://evil.com/x.jpg', df.f, 400)) === null && df.calls.length === 1);
   }
 
+  // ================= 6b. #89: runDiag-probes (diagnose-testknoppen) met geinjecteerde fetch =================
+  {
+    check('#89: DIAG_PROBES (10 stuks) + runDiag ge\u00ebxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 10 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
+    const ff = makeFakeFetch();
+    let r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: ff.f });
+    check('#89: runDiag fetch-search -> ok + aantal resultaten; mode cors, geen UA-header', r.ok === true && /2 resultaten/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined);
+    r = await OFF.runDiag('fetch-bare', { q: 'appelstroop', fetchImpl: ff.f });
+    check('#89: runDiag fetch-bare -> ok, GEEN headers meegestuurd, body parsebaar', r.ok === true && /JSON.parse: ja/.test(r.detail) && ff.calls[ff.calls.length - 1].headers === undefined);
+    r = await OFF.runDiag('fetch-product', { fetchImpl: ff.f });
+    check('#89: runDiag fetch-product -> product gevonden', r.ok === true && /Jumbo Appelstroop 450 g/.test(r.detail));
+    r = await OFF.runDiag('fetch-nocors', { q: 'appelstroop', fetchImpl: async () => ({ ok: true, status: 0, type: 'opaque', text: async () => '', blob: async () => null }) });
+    check('#89: runDiag fetch-nocors -> opaque ok (netwerk bereikbaar, body niet leesbaar)', r.ok === true && /opaque/.test(r.detail));
+    r = await OFF.runDiag('fetch-head', { q: 'appelstroop', fetchImpl: ff.f });
+    check('#89: runDiag fetch-head -> HTTP-status terug', r.ok === true && r.status === 200);
+    const nf = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
+    r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: nf });
+    check('#89: runDiag fetch-search bij 429 -> ok:false, detail "rate-limit"', r.ok === false && r.detail === 'rate-limit');
+    const failf = async () => { throw new Error('Failed to fetch'); };
+    r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: failf });
+    check('#89: runDiag fetch-search bij "Failed to fetch" -> ok:false met de foutmelding', r.ok === false && /Failed to fetch/.test(r.detail));
+    r = await OFF.runDiag('xhr-search', { q: 'appelstroop' });
+    check('#89: runDiag xhr-search zonder XMLHttpRequest (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
+    r = await OFF.runDiag('fetch-img', { fetchImpl: ff.f });
+    check('#89: runDiag fetch-img -> blob opgehaald met size', r.ok === true && /4321 bytes/.test(r.detail));
+    r = await OFF.runDiag('img-tag', {});
+    check('#89: runDiag img-tag zonder Image (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
+    r = await OFF.runDiag('same-origin', { fetchImpl: async () => ({ ok: true, status: 200 }) });
+    check('#89: runDiag same-origin -> ok met HTTP-status', r.ok === true && r.status === 200);
+    r = await OFF.runDiag('env', {});
+    check('#89: runDiag env -> ok met onLine-info', r.ok === true && /onLine=/.test(r.detail));
+    r = await OFF.runDiag('bestaat-niet', {});
+    check('#89: runDiag onbekende probe -> ok:false "onbekende probe"', r.ok === false && /onbekende probe/.test(r.detail));
+  }
+
   // ================= 7. GF: product-images store (v2, keyed per EAN) =================
   {
     const idb = makeFakeIDB();
@@ -432,6 +466,44 @@ async function main() {
     const h = t.html();
     check('#87 UI: "Failed to fetch" -> CORS/netwerk-melding met {fout} en hint (file:// / lokale webserver / GitHub Pages-HTTPS)', h.indexOf('Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): Failed to fetch') !== -1 && h.indexOf('GitHub Pages/HTTPS') !== -1);
     check('#87 UI: bij "Failed to fetch" nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
+  }
+
+  // ================= 10c. #89: diagnose-paneel in het OFF-sheet (testknoppen + resultatlog) =================
+  {
+    const ff = makeFakeFetch();
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: ff.f, URL: { createObjectURL: () => 'blob:d', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    const diagToggle = t.btnByText('Diagnose tonen');
+    check('#89 UI: knop "Diagnose tonen" aanwezig in het OFF-sheet', !!diagToggle);
+    diagToggle.props.onClick();
+    let h = t.html();
+    check('#89 UI: diagnose-paneel open met probe-knoppen (fetch-search, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
+    t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#89 UI: na probe fetch-search -> logregel met resultaten + knop "Log wissen"', /resultaten voor/.test(h) && h.indexOf('Log wissen') !== -1);
+    t.btnsByText('Omgeving info')[0].props.onClick();
+    await tick(); await tick();
+    h = t.html();
+    check('#89 UI: na probe "Omgeving info" -> logregel met onLine=', h.indexOf('onLine=') !== -1);
+    t.btnByText('Log wissen').props.onClick();
+    check('#89 UI: "Log wissen" leegt de resultatlog', t.html().indexOf('onLine=') === -1);
+  }
+  {
+    // bij een OFF-fout klapt het diagnose-paneel automatisch open; probe onder 429 -> FOUT-regel
+    const f429 = async () => ({ ok: false, status: 429, text: async () => '', blob: async () => null });
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: f429, URL: { createObjectURL: () => 'blob:d', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick(); await tick();
+    let h = t.html();
+    check('#89 UI: bij OFF-fout klapt diagnose automatisch open + rate-limit-melding', h.indexOf('Diagnose verbergen') !== -1 && h.indexOf('Te veel aanroepen naar Open Food Facts (rate limit)') !== -1);
+    t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#89 UI: probe onder 429 -> FOUT-logregel met "rate-limit"', h.indexOf('FOUT') !== -1 && h.indexOf('rate-limit') !== -1);
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================
