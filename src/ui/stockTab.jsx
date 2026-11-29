@@ -9,7 +9,7 @@ import { t } from "../i18n/index.js";
 
 export function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     <div>
@@ -77,10 +77,12 @@ export function createStockTab(ctx) {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
                     const mkt = (sp && sp.market) || s.market;
+                    const pimg = prodImgOf(s.pid); // ADR-035: foto van het voorkeurproduct bij de naam
                     return (
                       <div key={s.i}>
                       <div className="flex items-center gap-2 px-3 py-2 flex-wrap">
-                        <span className="flex-1 min-w-0 text-sm">
+                        <span className="flex-1 min-w-0 text-sm flex items-center gap-1.5">
+                          {pimg && <img src={pimg} alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />}
                           {s.pid ? (
                             <button type="button" className="prodlink" onClick={() => openProdCard("stock-" + s.i, s.pid)}>{sp ? sp.name : s.name}</button>
                           ) : (

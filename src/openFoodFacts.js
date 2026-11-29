@@ -50,7 +50,6 @@
   // #97: productie = v1 CGI-endpoint. Na #96 (v35) faalde /api/v2/search in productie regelmatig
   // met timeouts/429; alleen de v1-cgi-probe gaf correcte resultaten (zie #97-log: HTTP 200,
   // count=64, 8 appelstroop-resultaten). ts = cachebuster (#93).
-  // searchUrlV2/searchUrlLegacy blijven als vergelijkings-probes beschikbaar.
   // ADR-034: opts = { page, category }; page>1 -> &page=N; category uit OFF_CATEGORIES ->
   // v1-CGI tag-params (tagtype_0=categories_tags&tag_contains_0=contains&tag_0=...)
   function searchUrl(terms, opts) {
@@ -66,20 +65,6 @@
     }
     return u + '&ts=' + Date.now();
   }
-  // #97: v2 API met minimale params (de productie van #96) als vergelijkings-probe
-  function searchUrlV2(terms) {
-    const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
-    return API_HOST + '/api/v2/search?search_terms=' + encodeURIComponent(String(terms || '').trim()) +
-      '&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
-  }
-  // #95: oude paramset (v2 met v1-isms) als probe
-  function searchUrlLegacy(terms) {
-    const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
-    return API_HOST + '/api/v2/search?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
-      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
-  }
-
-  // Alleen https://world.openfoodfacts.org/... (API); geen http, geen andere host.
   function assertApiUrl(u) {
     let parsed;
     try { parsed = new URL(u); } catch (e) { return null; }
@@ -218,16 +203,6 @@
     if (q.length < 2) return { results: [], count: 0, page: 1 };
     return parseSearchMeta(await fetchJson(searchUrl(q, { page: page, category: category }), fetchImpl));
   }
-  async function searchProductsV2(terms, fetchImpl) {
-    const q = String(terms || '').trim();
-    if (q.length < 2) return [];
-    return parseSearchResponse(await fetchJson(searchUrlV2(q), fetchImpl));
-  }
-  async function searchProductsLegacy(terms, fetchImpl) {
-    const q = String(terms || '').trim();
-    if (q.length < 2) return [];
-    return parseSearchResponse(await fetchJson(searchUrlLegacy(q), fetchImpl));
-  }
   // Productfoto ophalen (alleen images.openfoodfacts.org, als blob — nooit verwerkt als code)
   async function downloadImage(url, fetchImpl, size) {
     const sized = toSizedImageUrl(url, size || 400);
@@ -241,127 +216,13 @@
     return res.blob();
   }
 
-
-  // #89: diagnose-probes — testknoppen in het OFF-sheet. Elke probe stuurt een net andere
-  // request-variant naar OFF (of controleert de omgeving) en geeft { ok, status, detail } terug;
-  // de app toont dit als logregel in het sheet zodat feedback te verzamelen is.
-  const DIAG_PROBES = [
-    { kind: 'fetch-search', label: 'fetch GET search (huidig)' },
-    { kind: 'fetch-bare', label: 'fetch GET search zónder headers' },
-    { kind: 'search-legacy', label: 'fetch GET search (oude params)' },
-    { kind: 'search-v2', label: 'fetch GET search (v2 api)' },
-    { kind: 'fetch-product', label: 'fetch GET product (EAN)' },
-    { kind: 'product-ean', label: 'fetch GET product (EAN uit veld)' },
-    { kind: 'fetch-nocors', label: 'fetch no-cors (opaque)' },
-    { kind: 'fetch-head', label: 'fetch HEAD' },
-    { kind: 'xhr-search', label: 'XMLHttpRequest GET' },
-    { kind: 'fetch-img', label: 'fetch foto als blob' },
-    { kind: 'img-tag', label: '<img>-tag laden' },
-    { kind: 'same-origin', label: 'fetch zelfde origin (manifest)' },
-    { kind: 'env', label: 'Omgeving info' },
-  ];
-
-  async function runDiag(kind, opts) {
-    opts = opts || {};
-    const q = String(opts.q || 'appelstroop').trim() || 'appelstroop';
-    const f = opts.fetchImpl || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
-    const imgUrl = imgUrlAllowed(opts.imgUrl) ? opts.imgUrl : null; // #91: alleen echte foto-URL's (product/zoekresultaat), geen test-URL
-    try {
-      if (kind === 'env') {
-        const nav = typeof navigator !== 'undefined' ? navigator : null;
-        const loc = typeof location !== 'undefined' ? location : null;
-        return { ok: true, detail: 'url=' + (loc ? loc.href : '?') + ' · onLine=' + (nav ? String(nav.onLine) : '?') + ' · conn=' + (nav && /** @type {any} */ (nav).connection ? String(/** @type {any} */ (nav).connection.effectiveType || '?') : 'nee') + ' · SW=' + (nav && nav.serviceWorker && nav.serviceWorker.controller ? 'actief' : 'geen') + ' · caches=' + (typeof caches !== 'undefined' ? 'ja' : 'nee') };
-      }
-      // #93/#95/#97: log count + eerste resultaten met naam+EAN, zodat zichtbaar is WAT OFF per endpoint teruggeeft
-      const searchDetail = async (urlFn) => {
-        const json = await fetchJson(urlFn(q), f);
-        const res = parseSearchResponse(json);
-        return { ok: true, status: 200, detail: (json && json.count != null ? 'count=' + json.count + ', ' : '') + res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
-      };
-      if (kind === 'fetch-search') return await searchDetail(searchUrl);
-      if (kind === 'search-legacy') return await searchDetail(searchUrlLegacy);
-      if (kind === 'search-v2') return await searchDetail(searchUrlV2);
-      if (kind === 'product-ean') {
-        const code = cleanEan(opts.ean);
-        if (!isEan(code)) return { ok: false, detail: 'geen geldige EAN in het EAN-veld (' + String(opts.ean || 'leeg') + ')' };
-        const p = await lookupEan(code, f);
-        return { ok: !!p, status: 200, detail: p ? 'gevonden: ' + p.fullName + ' [' + p.ean + ']' : 'EAN ' + code + ' niet gevonden bij OFF (status 0)' };
-      }
-      if (kind === 'fetch-product') {
-        const p = await lookupEan('8718452304653', f);
-        return { ok: !!p, status: 200, detail: p ? 'gevonden: ' + p.fullName : 'onbekend product (status 0)' };
-      }
-      if (!f) return { ok: false, detail: 'offline: geen fetch beschikbaar' };
-      if (kind === 'fetch-bare') {
-        const res = await f(assertApiUrl(searchUrl(q)), { mode: 'cors', cache: 'no-store' }); // géén headers: pure simple request
-        if (!res) return { ok: false, detail: 'geen response' };
-        const text = res.ok ? await res.text() : '';
-        let parseOk = 'nee';
-        if (res.ok) { try { JSON.parse(text); parseOk = 'ja'; } catch (e) { parseOk = 'nee'; } }
-        return { ok: res.ok, status: res.status, detail: res.status === 429 ? 'rate-limit' : (res.ok ? 'body leesbaar (' + text.length + ' tekens, JSON.parse: ' + parseOk + ')' : 'HTTP ' + res.status) };
-      }
-      if (kind === 'fetch-nocors') {
-        const res = await f(assertApiUrl(searchUrl(q)), { mode: 'no-cors', cache: 'no-store' });
-        if (!res) return { ok: false, detail: 'geen response' };
-        return { ok: true, status: res.status, detail: 'opaque response (type=' + res.type + '): netwerk bereikbaar, body NIET leesbaar zonder CORS' };
-      }
-      if (kind === 'fetch-head') {
-        const res = await f(assertApiUrl(searchUrl(q)), { method: 'HEAD', cache: 'no-store' });
-        if (!res) return { ok: false, detail: 'geen response' };
-        return { ok: res.ok, status: res.status, detail: res.status === 429 ? 'rate-limit' : (res.ok ? 'HEAD ok' : 'HTTP ' + res.status) };
-      }
-      if (kind === 'xhr-search') {
-        if (typeof XMLHttpRequest === 'undefined') return { ok: false, detail: 'XMLHttpRequest niet beschikbaar in deze omgeving' };
-        return await new Promise((resolve) => {
-          const x = new XMLHttpRequest();
-          let done = false;
-          const fin = (r) => { if (!done) { done = true; resolve(r); } };
-          x.timeout = 15000;
-          x.onload = () => fin({ ok: x.status >= 200 && x.status < 300, status: x.status, detail: 'XHR onload; responseText leesbaar: ' + (typeof x.responseText === 'string' && x.responseText.length ? 'ja (' + x.responseText.length + ' tekens)' : 'nee') });
-          x.onerror = () => fin({ ok: false, detail: 'XHR onerror (netwerk- of CORS-fout)' });
-          x.ontimeout = () => fin({ ok: false, detail: 'XHR timeout na 15 s' });
-          try {
-            x.open('GET', assertApiUrl(searchUrl(q)), true);
-            x.setRequestHeader('Accept', 'application/json');
-            x.send();
-          } catch (e) {
-            fin({ ok: false, detail: 'XHR exception: ' + (e && e.message ? e.message : String(e)) });
-          }
-        });
-      }
-      if (kind === 'fetch-img') {
-        if (!imgUrl) return { ok: false, detail: 'geen OFF-foto-URL bekend — voer eerst een zoekopdracht uit of koppel een EAN' };
-        const blob = await downloadImage(imgUrl, f, 400);
-        return { ok: !!blob, status: blob ? 200 : null, detail: blob ? 'blob opgehaald (' + blob.size + ' bytes)' : 'geen blob (HTTP-fout)' };
-      }
-      if (kind === 'img-tag') {
-        if (!imgUrl) return { ok: false, detail: 'geen OFF-foto-URL bekend — voer eerst een zoekopdracht uit of koppel een EAN' };
-        if (typeof Image === 'undefined') return { ok: false, detail: 'Image niet beschikbaar in deze omgeving' };
-        return await new Promise((resolve) => {
-          const im = new Image();
-          let done = false;
-          const fin = (r) => { if (!done) { done = true; resolve(r); } };
-          im.onload = () => fin({ ok: true, status: 200, detail: '<img> geladen (' + im.naturalWidth + 'x' + im.naturalHeight + ') — laden via <img> heeft geen CORS nodig' });
-          im.onerror = () => fin({ ok: false, detail: '<img> onerror (foto niet bereikbaar vanaf dit apparaat)' });
-          im.src = imgUrl;
-        });
-      }
-      if (kind === 'same-origin') {
-        const res = await f('manifest.webmanifest', { cache: 'no-store' });
-        if (!res) return { ok: false, detail: 'geen response' };
-        return { ok: res.ok, status: res.status, detail: res.ok ? 'same-origin fetch ok (app zelf prima bereikbaar)' : 'HTTP ' + res.status };
-      }
-      return { ok: false, detail: 'onbekende probe: ' + String(kind) };
-    } catch (e) {
-      return { ok: false, status: null, detail: e && e.message ? e.message : String(e) };
-    }
-  }
-
+  // ADR-035: diagnose-probes (DIAG_PROBES/runDiag) en de v2/legacy vergelijkings-URL's zijn
+  // verwijderd — na ADR-034 (knoppen ipv per-letter requests) was het diagnose-paneel niet meer nodig.
   return {
-    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, OFF_CATEGORIES, DIAG_PROBES,
+    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, OFF_CATEGORIES,
     cleanEan, isEan, isRestrictedEan8,
-    productUrl, searchUrl, searchUrlV2, searchUrlLegacy, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
+    productUrl, searchUrl, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
     num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse, parseSearchMeta, rankResults,
-    fetchJson, lookupEan, searchProducts, searchProductsPaged, searchProductsV2, searchProductsLegacy, downloadImage, runDiag,
+    fetchJson, lookupEan, searchProducts, searchProductsPaged, downloadImage,
   };
 });

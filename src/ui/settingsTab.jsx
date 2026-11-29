@@ -7,7 +7,7 @@ import { THEMES } from "../domain/settings.js";
 
 export function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -351,7 +351,8 @@ export function createSettingsTab(ctx) {
                 {mergePickMode && (
                   <input type="checkbox" checked={mergeSelect.includes(p.id)} onChange={() => toggleMergeSelect(p.id)} title="Selecteer om samen te voegen" />
                 )}
-                <span className="flex-1 min-w-0 text-sm">
+                <span className="flex-1 min-w-0 text-sm flex items-center gap-1.5">
+                  {(() => { const im = prodImgOf(p.id); return im ? <img src={im} alt="" className="w-6 h-6 rounded-md object-cover shrink-0" /> : null; })()}
                   <button type="button" className="prodlink" onClick={() => openProdCard("cat-" + p.id, p.id)}>{p.name}</button>
                 </span>
                 <span className="chip">{p.cat}</span>
