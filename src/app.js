@@ -572,11 +572,11 @@ function useAppStore() {
         const results = await OFF.searchProducts(query);
         setOffDraft((d) => {
           if (d.q !== query) return d; // alleen het nieuwste query-antwoord toepassen
-          // de naam werkt als filter: alleen treffers met de zoekterm in naam/merk; bij geen treffer de OFF-lijst tonen
+          // #93: strikte filter op naam/merk/EAN — resultaten zijn altijd gebaseerd op de zoektekst;
+          // bij geen treffer "Geen resultaten" (geen fallback naar de ongerelateerde OFF-lijst)
           const ql = query.toLowerCase();
-          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""}`.toLowerCase().includes(ql));
-          const shown = gefilterd.length ? gefilterd : results;
-          return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
+          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""} ${r.ean || ""}`.toLowerCase().includes(ql));
+          return { ...d, loading: false, results: gefilterd, error: gefilterd.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
         });
         return;
       } catch (err) {
@@ -596,7 +596,7 @@ function useAppStore() {
       const q = String(offDraft.q || (prod && prod.name) || "").trim();
       // #91: foto-probes gebruiken een echte foto-URL (gekoppeld product of eerste zoekresultaat), geen test-URL
       const imgUrl = (prod && prod.offImageUrl) || (offDraft.results && offDraft.results[0] && offDraft.results[0].imageUrl) || null;
-      const r = await OFF.runDiag(kind, { q, imgUrl });
+      const r = await OFF.runDiag(kind, { q, imgUrl, ean: offDraft.ean });
       const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
       setOffDiag((list) => [
         { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
@@ -2909,6 +2909,8 @@ module.exports.default = {
   "fetch zelfde origin (manifest)": "fetch zelfde origin (manifest)",
   "Omgeving info": "Omgeving info",
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.",
+  "fetch GET search (plain v2)": "fetch GET search (plain v2)",
+  "fetch GET product (EAN uit veld)": "fetch GET product (EAN uit veld)",
 };
 
 },
@@ -3376,6 +3378,8 @@ module.exports.default = {
   "fetch zelfde origin (manifest)": "fetch same origin (manifest)",
   "Omgeving info": "Environment info",
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Network error calling Open Food Facts ({fout}): the request failed — temporary network problem, CORS-blocked or domain blocked. The app retries automatically. Running the app via file://? Use a local web server or GitHub Pages/HTTPS instead.",
+  "fetch GET search (plain v2)": "fetch GET search (plain v2)",
+  "fetch GET product (EAN uit veld)": "fetch GET product (EAN from field)",
 };
 
 },
@@ -3843,6 +3847,8 @@ module.exports.default = {
   "fetch zelfde origin (manifest)": "fetch même origine (manifest)",
   "Omgeving info": "Infos environnement",
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Erreur réseau lors de l'appel à Open Food Facts ({fout}) : la requête a échoué — problème réseau temporaire, CORS bloqué ou domaine bloqué. L'app réessaie automatiquement. L'app tourne via file:// ? Utilisez plutôt un serveur web local ou GitHub Pages/HTTPS.",
+  "fetch GET search (plain v2)": "fetch GET search (v2 simple)",
+  "fetch GET product (EAN uit veld)": "fetch GET product (EAN du champ)",
 };
 
 },
@@ -4310,6 +4316,8 @@ module.exports.default = {
   "fetch zelfde origin (manifest)": "fetch gleiche Origin (Manifest)",
   "Omgeving info": "Umgebungsinfos",
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netzwerkfehler beim Aufruf von Open Food Facts ({fout}): die Anfrage ist fehlgeschlagen — vorübergehendes Netzwerkproblem, CORS blockiert oder Domain blockiert. Die App versucht es automatisch erneut. Läuft die App über file://? Nutze stattdessen einen lokalen Webserver oder GitHub Pages/HTTPS.",
+  "fetch GET search (plain v2)": "fetch GET search (einfach v2)",
+  "fetch GET product (EAN uit veld)": "fetch GET product (EAN aus Feld)",
 };
 
 },

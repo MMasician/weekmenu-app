@@ -461,4 +461,6 @@ export default {
   "fetch zelfde origin (manifest)": "fetch même origine (manifest)",
   "Omgeving info": "Infos environnement",
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Erreur réseau lors de l'appel à Open Food Facts ({fout}) : la requête a échoué — problème réseau temporaire, CORS bloqué ou domaine bloqué. L'app réessaie automatiquement. L'app tourne via file:// ? Utilisez plutôt un serveur web local ou GitHub Pages/HTTPS.",
+  "fetch GET search (plain v2)": "fetch GET search (v2 simple)",
+  "fetch GET product (EAN uit veld)": "fetch GET product (EAN du champ)",
 };
