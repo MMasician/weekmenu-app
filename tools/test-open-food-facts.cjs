@@ -100,21 +100,21 @@ function makeFakeFetch(overrides) {
     }
     if (host === 'world.openfoodfacts.org' && path === '/api/v2/search') {
       if (q === '20662929') {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ products: [
+        return { ok: true, status: 200, text: async () => JSON.stringify({ count: 2, products: [
           PRODUCT_JSON.product,
           { code: '20662929', product_name: 'Duetti hazelnootpasta (Lidl)', brands: 'Lidl', image_front_url: IMG, nutriments: { fat_100g: 55 } },
         ] }), blob: async () => null };
       }
-      if (q === 'xyzzyplugh') return { ok: true, status: 200, text: async () => JSON.stringify({ products: [] }), blob: async () => null };
+      if (q === 'xyzzyplugh') return { ok: true, status: 200, text: async () => JSON.stringify({ count: 0, products: [] }), blob: async () => null };
       if (q === 'appel') {
         // gemengde lijst: alleen de appelstroop-treffer mag door het naamfilter heen
-        return { ok: true, status: 200, text: async () => JSON.stringify({ products: [PRODUCT_JSON.product, { code: '3017620422003', product_name: 'Cristaline water 1,5 L', brands: 'Cristaline', nutriments: {} }] }), blob: async () => null };
+        return { ok: true, status: 200, text: async () => JSON.stringify({ count: 2, products: [PRODUCT_JSON.product, { code: '3017620422003', product_name: 'Cristaline water 1,5 L', brands: 'Cristaline', nutriments: {} }] }), blob: async () => null };
       }
       if (q === 'app') {
         await new Promise((r) => setTimeout(r, 30)); // traag antwoord -> test voor verouderde responses
-        return { ok: true, status: 200, text: async () => JSON.stringify({ products: [{ code: '3017620422003', product_name: 'Cristaline water 1,5 L', brands: 'Cristaline', nutriments: {} }] }), blob: async () => null };
+        return { ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [{ code: '3017620422003', product_name: 'Cristaline water 1,5 L', brands: 'Cristaline', nutriments: {} }] }), blob: async () => null };
       }
-      return { ok: true, status: 200, text: async () => JSON.stringify({ products: [PRODUCT_JSON.product, { code: '8710400012345', product_name: 'Appelstroop (huismerk)', brands: 'Huismerk', nutriments: {} }] }), blob: async () => null };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ count: 2, products: [PRODUCT_JSON.product, { code: '8710400012345', product_name: 'Appelstroop (huismerk)', brands: 'Huismerk', nutriments: {} }] }), blob: async () => null };
     }
     if (host === 'images.openfoodfacts.org') {
       return { ok: true, status: 200, text: async () => '', blob: async () => ({ size: 4321, type: 'image/jpeg' }) };
@@ -167,7 +167,7 @@ function openProductCard(t, name) {
 
 async function main() {
   // ================= 1. module: exports & constanten =================
-  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlPlain', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsPlain', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
+  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlLegacy', 'searchUrlV1', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsLegacy', 'searchProductsV1', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
   check('#48: API host-allowlist constanten', OFF.API_HOST === 'https://world.openfoodfacts.org' && OFF.IMG_PREFIX === 'https://images.openfoodfacts.org/images/products/');
   check('#48/#87: USER_AGENT-const nog geëxporteerd (documentatie), maar wordt NIET meer als header meegestuurd', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
 
@@ -243,14 +243,17 @@ async function main() {
 
   // ================= 6b. #89: runDiag-probes (diagnose-testknoppen) met geinjecteerde fetch =================
   {
-    check('#89/#93: DIAG_PROBES (12 stuks incl. search-plain + product-ean) + runDiag geëxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 12 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
+    check('#89/#95: DIAG_PROBES (13 stuks incl. search-legacy + search-v1 + product-ean) + runDiag geëxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 13 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
     const ff = makeFakeFetch();
     let r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: ff.f });
-    check('#89/#93: runDiag fetch-search -> ok + aantal resultaten + eerste namen/eans in detail; mode cors, geen UA-header', r.ok === true && /2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined);
-    check('#93: searchUrl (productie) bevat ts-cachebuster', /[?&]ts=\d+/.test(OFF.searchUrl('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrlPlain('appelstroop')));
-    r = await OFF.runDiag('search-plain', { q: 'appelstroop', fetchImpl: ff.f });
-    const plainCall = ff.calls[ff.calls.length - 1];
-    check('#93: runDiag search-plain -> plain v2 URL (zónder action=process/search_simple), resultaten met namen', r.ok === true && /2 resultaten/.test(r.detail) && plainCall.url.indexOf('action=process') === -1 && plainCall.url.indexOf('search_simple') === -1 && plainCall.url.indexOf('search_terms=appelstroop') !== -1);
+    check('#89/#95: runDiag fetch-search -> ok + count + eerste namen/eans in detail; mode cors, geen UA-header', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined);
+    check('#95: searchUrl (productie, minimaal v2) bevat ts-cachebuster en GEEN action=process/json/search_simple', /[?&]ts=\d+/.test(OFF.searchUrl('appelstroop')) && OFF.searchUrl('appelstroop').indexOf('action=process') === -1 && OFF.searchUrl('appelstroop').indexOf('json=1') === -1 && OFF.searchUrl('appelstroop').indexOf('search_simple') === -1 && /[?&]ts=\d+/.test(OFF.searchUrlLegacy('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrlV1('appelstroop')));
+    r = await OFF.runDiag('search-legacy', { q: 'appelstroop', fetchImpl: ff.f });
+    const legacyCall = ff.calls[ff.calls.length - 1];
+    check('#95: runDiag search-legacy -> oude paramset (mét action=process/search_simple) als probe, count + namen in log', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && legacyCall.url.indexOf('action=process') !== -1 && legacyCall.url.indexOf('search_simple=1') !== -1);
+    const v1f = async (u) => ({ ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) });
+    r = await OFF.runDiag('search-v1', { q: 'appelstroop', fetchImpl: v1f });
+    check('#95: runDiag search-v1 -> /cgi/search.pl endpoint als probe, count + namen in log', r.ok === true && /count=1, 1 resultaten/.test(r.detail) && /Jumbo Appelstroop/.test(r.detail));
     r = await OFF.runDiag('product-ean', { ean: '8718452304653', fetchImpl: ff.f });
     check('#93: runDiag product-ean met geldige EAN -> gevonden met naam + ean', r.ok === true && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail));
     r = await OFF.runDiag('product-ean', { ean: '12', fetchImpl: ff.f });
@@ -491,7 +494,7 @@ async function main() {
     check('#89 UI: knop "Diagnose tonen" aanwezig in het OFF-sheet', !!diagToggle);
     diagToggle.props.onClick();
     let h = t.html();
-    check('#89/#93 UI: diagnose-paneel open met probe-knoppen (fetch-search, search-plain, product-ean, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('fetch GET search (plain v2)').length === 1 && t.btnsByText('fetch GET product (EAN uit veld)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
+    check('#89/#93 UI: diagnose-paneel open met probe-knoppen (fetch-search, search-legacy, search-v1, product-ean, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('fetch GET search (oude params)').length === 1 && t.btnsByText('fetch GET search (v1 cgi)').length === 1 && t.btnsByText('fetch GET product (EAN uit veld)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
     t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
@@ -566,6 +569,42 @@ async function main() {
     await tick(); await tick(); await tick();
     const h = t.html();
     check('#93 UI: zoekterm zonder treffer -> "Geen resultaten" en géén ongerelateerde producten (geen fallback-lijst)', h.indexOf('Geen resultaten') !== -1 && h.indexOf('Jumbo Appelstroop 450 g') === -1 && t.btnsByText('Kies').length === 0);
+  }
+
+  // ================= 10f. #95: valide EAN in het zoekveld -> direct product-lookup (geen search) =================
+  {
+    const ff = makeFakeFetch();
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: ff.f, URL: { createObjectURL: () => 'blob:f', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
+    qInput.props.onChange({ target: { value: '8718452811878' } }); // EAN als zoekterm
+    await tick(); await tick(); await tick();
+    const h = t.html();
+    const lookupCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/product/8718452811878.json'; });
+    const searchCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/search' && p.q === '8718452811878'; });
+    check('#95 UI: EAN in zoekveld -> product-endpoint (geen search-call voor de EAN)', lookupCall && !searchCall);
+  }
+  {
+    // EAN-zoekterm via het product-endpoint: met fake fetch dat het product kent
+    const eanF = async (u) => {
+      const p = urlParts(String(u));
+      if (p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452811878.json') {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ status: 1, product: { code: '8718452811878', product_name: 'Appelstroop', brands: 'Testmerk', nutriments: {} } }), blob: async () => null };
+      }
+      if (p.path === '/api/v2/search') return { ok: true, status: 200, text: async () => JSON.stringify({ count: 0, products: [] }), blob: async () => null };
+      return { ok: false, status: 404, text: async () => '', blob: async () => null };
+    };
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: eanF, URL: { createObjectURL: () => 'blob:g', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick(); await tick();
+    const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
+    qInput.props.onChange({ target: { value: '8718452811878' } });
+    await tick(); await tick(); await tick(); await tick();
+    const h = t.html();
+    check('#95 UI: EAN als zoekterm -> direct resultaat via product-endpoint ("Appelstroop" [8718452811878] met Kies)', h.indexOf('Appelstroop') !== -1 && h.indexOf('8718452811878') !== -1 && !!t.btnByText('Kies'));
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================

@@ -32,18 +32,25 @@
   function productUrl(code) {
     return API_HOST + '/api/v2/product/' + encodeURIComponent(cleanEan(code)) + '.json?fields=code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments,images';
   }
+  // #95: productie = minimale v2-params. Met action=process/json/search_simple (v1-isms) negeerde
+  // OFF de search_terms server-side en kwam een ongerelateerde standaardlijst terug (zie #95-log).
+  // ts = cachebuster (#93). searchUrlLegacy/searchUrlV1 blijven als diagnose-probes beschikbaar.
   function searchUrl(terms) {
     const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
-    // #93: ts-cachebuster — een middlebox-cache die op pad keyed (query negeert) gaf altijd
-    // dezelfde 8 producten terug ondanks cache:'no-store'
+    return API_HOST + '/api/v2/search?search_terms=' + encodeURIComponent(String(terms || '').trim()) +
+      '&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
+  }
+  // #95: oude paramset (v1-isms) als probe
+  function searchUrlLegacy(terms) {
+    const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
     return API_HOST + '/api/v2/search?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
       '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
   }
-  // #93: plain v2-variant (zonder action=process/search_simple) als diagnose-probe
-  function searchUrlPlain(terms) {
+  // #95: v1 CGI-endpoint als probe
+  function searchUrlV1(terms) {
     const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
-    return API_HOST + '/api/v2/search?search_terms=' + encodeURIComponent(String(terms || '').trim()) +
-      '&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
+    return API_HOST + '/cgi/search.pl?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
+      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
   }
 
   // Alleen https://world.openfoodfacts.org/... (API); geen http, geen andere host.
@@ -154,10 +161,15 @@
     if (q.length < 2) return [];
     return parseSearchResponse(await fetchJson(searchUrl(q), fetchImpl));
   }
-  async function searchProductsPlain(terms, fetchImpl) {
+  async function searchProductsLegacy(terms, fetchImpl) {
     const q = String(terms || '').trim();
     if (q.length < 2) return [];
-    return parseSearchResponse(await fetchJson(searchUrlPlain(q), fetchImpl));
+    return parseSearchResponse(await fetchJson(searchUrlLegacy(q), fetchImpl));
+  }
+  async function searchProductsV1(terms, fetchImpl) {
+    const q = String(terms || '').trim();
+    if (q.length < 2) return [];
+    return parseSearchResponse(await fetchJson(searchUrlV1(q), fetchImpl));
   }
   // Productfoto ophalen (alleen images.openfoodfacts.org, als blob — nooit verwerkt als code)
   async function downloadImage(url, fetchImpl, size) {
@@ -179,7 +191,8 @@
   const DIAG_PROBES = [
     { kind: 'fetch-search', label: 'fetch GET search (huidig)' },
     { kind: 'fetch-bare', label: 'fetch GET search zónder headers' },
-    { kind: 'search-plain', label: 'fetch GET search (plain v2)' },
+    { kind: 'search-legacy', label: 'fetch GET search (oude params)' },
+    { kind: 'search-v1', label: 'fetch GET search (v1 cgi)' },
     { kind: 'fetch-product', label: 'fetch GET product (EAN)' },
     { kind: 'product-ean', label: 'fetch GET product (EAN uit veld)' },
     { kind: 'fetch-nocors', label: 'fetch no-cors (opaque)' },
@@ -202,15 +215,15 @@
         const loc = typeof location !== 'undefined' ? location : null;
         return { ok: true, detail: 'url=' + (loc ? loc.href : '?') + ' · onLine=' + (nav ? String(nav.onLine) : '?') + ' · conn=' + (nav && /** @type {any} */ (nav).connection ? String(/** @type {any} */ (nav).connection.effectiveType || '?') : 'nee') + ' · SW=' + (nav && nav.serviceWorker && nav.serviceWorker.controller ? 'actief' : 'geen') + ' · caches=' + (typeof caches !== 'undefined' ? 'ja' : 'nee') };
       }
-      if (kind === 'fetch-search') {
-        const res = await searchProducts(q, f);
-        // #93: log de eerste resultaten met naam+EAN, zodat zichtbaar is WAT OFF teruggeeft
-        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
-      }
-      if (kind === 'search-plain') {
-        const res = await searchProductsPlain(q, f);
-        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
-      }
+      // #93/#95: log count + eerste resultaten met naam+EAN, zodat zichtbaar is WAT OFF per endpoint teruggeeft
+      const searchDetail = async (urlFn) => {
+        const json = await fetchJson(urlFn(q), f);
+        const res = parseSearchResponse(json);
+        return { ok: true, status: 200, detail: (json && json.count != null ? 'count=' + json.count + ', ' : '') + res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
+      };
+      if (kind === 'fetch-search') return await searchDetail(searchUrl);
+      if (kind === 'search-legacy') return await searchDetail(searchUrlLegacy);
+      if (kind === 'search-v1') return await searchDetail(searchUrlV1);
       if (kind === 'product-ean') {
         const code = cleanEan(opts.ean);
         if (!isEan(code)) return { ok: false, detail: 'geen geldige EAN in het EAN-veld (' + String(opts.ean || 'leeg') + ')' };
@@ -290,8 +303,8 @@
   return {
     API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES,
     cleanEan, isEan, isRestrictedEan8,
-    productUrl, searchUrl, searchUrlPlain, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
+    productUrl, searchUrl, searchUrlLegacy, searchUrlV1, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
     num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse,
-    fetchJson, lookupEan, searchProducts, searchProductsPlain, downloadImage, runDiag,
+    fetchJson, lookupEan, searchProducts, searchProductsLegacy, searchProductsV1, downloadImage, runDiag,
   };
 });
