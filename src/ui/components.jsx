@@ -388,7 +388,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 export function createOffSheets(ctx) {
-  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
+  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchSoon, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -426,7 +426,7 @@ export function createOffSheets(ctx) {
                 className="w-full border rounded-lg px-2 py-1.5 text-sm"
                 autoCapitalize="none"
                 value={offDraft.q}
-                onChange={(e) => void offSearch(e.target.value)}
+                onChange={(e) => offSearchSoon(e.target.value)}
               />
               {offDraft.restricted && (
                 <div className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2">
