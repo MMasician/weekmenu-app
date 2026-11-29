@@ -34,8 +34,16 @@
   }
   function searchUrl(terms) {
     const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
+    // #93: ts-cachebuster — een middlebox-cache die op pad keyed (query negeert) gaf altijd
+    // dezelfde 8 producten terug ondanks cache:'no-store'
     return API_HOST + '/api/v2/search?action=process&search_terms=' + encodeURIComponent(String(terms || '').trim()) +
-      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields;
+      '&search_simple=1&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
+  }
+  // #93: plain v2-variant (zonder action=process/search_simple) als diagnose-probe
+  function searchUrlPlain(terms) {
+    const fields = 'code,product_name,brands,image_front_url,image_small_url,serving_size,nutriments';
+    return API_HOST + '/api/v2/search?search_terms=' + encodeURIComponent(String(terms || '').trim()) +
+      '&json=1&page_size=' + SEARCH_PAGE_SIZE + '&fields=' + fields + '&ts=' + Date.now();
   }
 
   // Alleen https://world.openfoodfacts.org/... (API); geen http, geen andere host.
@@ -146,6 +154,11 @@
     if (q.length < 2) return [];
     return parseSearchResponse(await fetchJson(searchUrl(q), fetchImpl));
   }
+  async function searchProductsPlain(terms, fetchImpl) {
+    const q = String(terms || '').trim();
+    if (q.length < 2) return [];
+    return parseSearchResponse(await fetchJson(searchUrlPlain(q), fetchImpl));
+  }
   // Productfoto ophalen (alleen images.openfoodfacts.org, als blob — nooit verwerkt als code)
   async function downloadImage(url, fetchImpl, size) {
     const sized = toSizedImageUrl(url, size || 400);
@@ -166,7 +179,9 @@
   const DIAG_PROBES = [
     { kind: 'fetch-search', label: 'fetch GET search (huidig)' },
     { kind: 'fetch-bare', label: 'fetch GET search zónder headers' },
+    { kind: 'search-plain', label: 'fetch GET search (plain v2)' },
     { kind: 'fetch-product', label: 'fetch GET product (EAN)' },
+    { kind: 'product-ean', label: 'fetch GET product (EAN uit veld)' },
     { kind: 'fetch-nocors', label: 'fetch no-cors (opaque)' },
     { kind: 'fetch-head', label: 'fetch HEAD' },
     { kind: 'xhr-search', label: 'XMLHttpRequest GET' },
@@ -189,7 +204,18 @@
       }
       if (kind === 'fetch-search') {
         const res = await searchProducts(q, f);
-        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '"' };
+        // #93: log de eerste resultaten met naam+EAN, zodat zichtbaar is WAT OFF teruggeeft
+        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
+      }
+      if (kind === 'search-plain') {
+        const res = await searchProductsPlain(q, f);
+        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '": ' + res.slice(0, 3).map((r) => r.fullName + ' [' + r.ean + ']').join(' | ') };
+      }
+      if (kind === 'product-ean') {
+        const code = cleanEan(opts.ean);
+        if (!isEan(code)) return { ok: false, detail: 'geen geldige EAN in het EAN-veld (' + String(opts.ean || 'leeg') + ')' };
+        const p = await lookupEan(code, f);
+        return { ok: !!p, status: 200, detail: p ? 'gevonden: ' + p.fullName + ' [' + p.ean + ']' : 'EAN ' + code + ' niet gevonden bij OFF (status 0)' };
       }
       if (kind === 'fetch-product') {
         const p = await lookupEan('8718452304653', f);
@@ -264,8 +290,8 @@
   return {
     API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES,
     cleanEan, isEan, isRestrictedEan8,
-    productUrl, searchUrl, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
+    productUrl, searchUrl, searchUrlPlain, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
     num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse,
-    fetchJson, lookupEan, searchProducts, downloadImage, runDiag,
+    fetchJson, lookupEan, searchProducts, searchProductsPlain, downloadImage, runDiag,
   };
 });

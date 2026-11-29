@@ -504,11 +504,11 @@ export function useAppStore() {
         const results = await OFF.searchProducts(query);
         setOffDraft((d) => {
           if (d.q !== query) return d; // alleen het nieuwste query-antwoord toepassen
-          // de naam werkt als filter: alleen treffers met de zoekterm in naam/merk; bij geen treffer de OFF-lijst tonen
+          // #93: strikte filter op naam/merk/EAN — resultaten zijn altijd gebaseerd op de zoektekst;
+          // bij geen treffer "Geen resultaten" (geen fallback naar de ongerelateerde OFF-lijst)
           const ql = query.toLowerCase();
-          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""}`.toLowerCase().includes(ql));
-          const shown = gefilterd.length ? gefilterd : results;
-          return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
+          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""} ${r.ean || ""}`.toLowerCase().includes(ql));
+          return { ...d, loading: false, results: gefilterd, error: gefilterd.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
         });
         return;
       } catch (err) {
@@ -528,7 +528,7 @@ export function useAppStore() {
       const q = String(offDraft.q || (prod && prod.name) || "").trim();
       // #91: foto-probes gebruiken een echte foto-URL (gekoppeld product of eerste zoekresultaat), geen test-URL
       const imgUrl = (prod && prod.offImageUrl) || (offDraft.results && offDraft.results[0] && offDraft.results[0].imageUrl) || null;
-      const r = await OFF.runDiag(kind, { q, imgUrl });
+      const r = await OFF.runDiag(kind, { q, imgUrl, ean: offDraft.ean });
       const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
       setOffDiag((list) => [
         { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
