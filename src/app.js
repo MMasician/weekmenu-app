@@ -2923,7 +2923,7 @@ module.exports.default = {
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.",
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN uit veld)",
   "fetch GET search (oude params)": "fetch GET search (oude params)",
-  "fetch GET search (v1 cgi)": "fetch GET search (v1 cgi)",
+  "fetch GET search (v2 api)": "fetch GET search (v2 api)",
 };
 
 },
@@ -3393,7 +3393,7 @@ module.exports.default = {
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Network error calling Open Food Facts ({fout}): the request failed — temporary network problem, CORS-blocked or domain blocked. The app retries automatically. Running the app via file://? Use a local web server or GitHub Pages/HTTPS instead.",
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN from field)",
   "fetch GET search (oude params)": "fetch GET search (old params)",
-  "fetch GET search (v1 cgi)": "fetch GET search (v1 cgi)",
+  "fetch GET search (v2 api)": "fetch GET search (v2 api)",
 };
 
 },
@@ -3863,7 +3863,7 @@ module.exports.default = {
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Erreur réseau lors de l'appel à Open Food Facts ({fout}) : la requête a échoué — problème réseau temporaire, CORS bloqué ou domaine bloqué. L'app réessaie automatiquement. L'app tourne via file:// ? Utilisez plutôt un serveur web local ou GitHub Pages/HTTPS.",
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN du champ)",
   "fetch GET search (oude params)": "fetch GET search (anciens paramètres)",
-  "fetch GET search (v1 cgi)": "fetch GET search (v1 cgi)",
+  "fetch GET search (v2 api)": "fetch GET search (v2 api)",
 };
 
 },
@@ -4333,7 +4333,7 @@ module.exports.default = {
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netzwerkfehler beim Aufruf von Open Food Facts ({fout}): die Anfrage ist fehlgeschlagen — vorübergehendes Netzwerkproblem, CORS blockiert oder Domain blockiert. Die App versucht es automatisch erneut. Läuft die App über file://? Nutze stattdessen einen lokalen Webserver oder GitHub Pages/HTTPS.",
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN aus Feld)",
   "fetch GET search (oude params)": "fetch GET search (alte Parameter)",
-  "fetch GET search (v1 cgi)": "fetch GET search (v1 cgi)",
+  "fetch GET search (v2 api)": "fetch GET search (v2 api)",
 };
 
 },
