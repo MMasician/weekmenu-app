@@ -251,7 +251,7 @@ async function main() {
     r = await OFF.runDiag('search-legacy', { q: 'appelstroop', fetchImpl: ff.f });
     const legacyCall = ff.calls[ff.calls.length - 1];
     check('#95: runDiag search-legacy -> oude paramset (mét action=process/search_simple) als probe, count + namen in log', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && legacyCall.url.indexOf('action=process') !== -1 && legacyCall.url.indexOf('search_simple=1') !== -1);
-    const v1f = async (u) => ({ ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) });
+    const v1f = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) });
     r = await OFF.runDiag('search-v1', { q: 'appelstroop', fetchImpl: v1f });
     check('#95: runDiag search-v1 -> /cgi/search.pl endpoint als probe, count + namen in log', r.ok === true && /count=1, 1 resultaten/.test(r.detail) && /Jumbo Appelstroop/.test(r.detail));
     r = await OFF.runDiag('product-ean', { ean: '8718452304653', fetchImpl: ff.f });
@@ -581,7 +581,6 @@ async function main() {
     const qInput = t.findAll((n) => n.type === 'input' && !n.props.placeholder && n.props.autoCapitalize === 'none')[0];
     qInput.props.onChange({ target: { value: '8718452811878' } }); // EAN als zoekterm
     await tick(); await tick(); await tick();
-    const h = t.html();
     const lookupCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/product/8718452811878.json'; });
     const searchCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/search' && p.q === '8718452811878'; });
     check('#95 UI: EAN in zoekveld -> product-endpoint (geen search-call voor de EAN)', lookupCall && !searchCall);
