@@ -386,5 +386,5 @@ export default {
   "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.",
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN uit veld)",
   "fetch GET search (oude params)": "fetch GET search (oude params)",
-  "fetch GET search (v1 cgi)": "fetch GET search (v1 cgi)",
+  "fetch GET search (v2 api)": "fetch GET search (v2 api)",
 };

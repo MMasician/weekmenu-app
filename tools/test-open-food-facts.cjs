@@ -98,7 +98,7 @@ function makeFakeFetch(overrides) {
     if (host === 'world.openfoodfacts.org' && path.indexOf('/api/v2/product/') === 0) {
       return { ok: true, status: 200, text: async () => JSON.stringify({ status: 0 }), blob: async () => null };
     }
-    if (host === 'world.openfoodfacts.org' && path === '/api/v2/search') {
+    if (host === 'world.openfoodfacts.org' && (path === '/api/v2/search' || path === '/cgi/search.pl')) { // #97: productie = /cgi/search.pl (v1 cgi); /api/v2/search = v2-probe
       if (q === '20662929') {
         return { ok: true, status: 200, text: async () => JSON.stringify({ count: 2, products: [
           PRODUCT_JSON.product,
@@ -167,7 +167,7 @@ function openProductCard(t, name) {
 
 async function main() {
   // ================= 1. module: exports & constanten =================
-  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlLegacy', 'searchUrlV1', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsLegacy', 'searchProductsV1', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
+  check('#48: module exporteert de API', ['cleanEan', 'isEan', 'isRestrictedEan8', 'productUrl', 'searchUrl', 'searchUrlV2', 'searchUrlLegacy', 'assertApiUrl', 'imgUrlAllowed', 'toSizedImageUrl', 'num', 'parseNutriments', 'parseProduct', 'parseProductResponse', 'parseSearchResponse', 'fetchJson', 'lookupEan', 'searchProducts', 'searchProductsV2', 'searchProductsLegacy', 'downloadImage', 'runDiag'].every((k) => typeof OFF[k] === 'function'));
   check('#48: API host-allowlist constanten', OFF.API_HOST === 'https://world.openfoodfacts.org' && OFF.IMG_PREFIX === 'https://images.openfoodfacts.org/images/products/');
   check('#48/#87: USER_AGENT-const nog geëxporteerd (documentatie), maar wordt NIET meer als header meegestuurd', typeof OFF.USER_AGENT === 'string' && OFF.USER_AGENT.indexOf('WeekmenuApp') !== -1 && OFF.USER_AGENT.length > 20);
 
@@ -227,7 +227,7 @@ async function main() {
     check('#87: fetchJson ok -> body via JSON.parse', !!okj && Number(okj.status) === 1 && okj.product.code === '8718452304653');
     const sf = makeFakeFetch();
     const res = await OFF.searchProducts('appelstroop', sf.f);
-    check('#48: searchProducts parseert resultatenlijst', res.length === 2 && res[0].ean === '8718452304653' && (() => { const p = urlParts(sf.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/search' && p.q === 'appelstroop'; })());
+    check('#48/#97: searchProducts parseert resultatenlijst via /cgi/search.pl (v1 cgi, productie)', res.length === 2 && res[0].ean === '8718452304653' && (() => { const p = urlParts(sf.calls[0].url); return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop'; })());
     check('#48: searchProducts < 2 tekens -> [] zonder fetch', (await OFF.searchProducts('a', sf.f)).length === 0 && sf.calls.length === 1);
     const big = await OFF.searchProducts('xy', async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ products: Array.from({ length: 20 }, (_, i) => ({ code: '1234567' + String(i).padStart(5, '0'), product_name: 'P' + i })) }) }));
     check('#48: searchResults begrensd tot page_size (' + OFF.SEARCH_PAGE_SIZE + ')', big.length === OFF.SEARCH_PAGE_SIZE);
@@ -243,17 +243,20 @@ async function main() {
 
   // ================= 6b. #89: runDiag-probes (diagnose-testknoppen) met geinjecteerde fetch =================
   {
-    check('#89/#95: DIAG_PROBES (13 stuks incl. search-legacy + search-v1 + product-ean) + runDiag geëxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 13 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
+    check('#89/#95/#97: DIAG_PROBES (13 stuks incl. search-legacy + search-v2 + product-ean) + runDiag geëxporteerd', Array.isArray(OFF.DIAG_PROBES) && OFF.DIAG_PROBES.length === 13 && OFF.DIAG_PROBES.every((pr) => pr.kind && typeof pr.label === 'string') && typeof OFF.runDiag === 'function');
     const ff = makeFakeFetch();
     let r = await OFF.runDiag('fetch-search', { q: 'appelstroop', fetchImpl: ff.f });
-    check('#89/#95: runDiag fetch-search -> ok + count + eerste namen/eans in detail; mode cors, geen UA-header', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined);
-    check('#95: searchUrl (productie, minimaal v2) bevat ts-cachebuster en GEEN action=process/json/search_simple', /[?&]ts=\d+/.test(OFF.searchUrl('appelstroop')) && OFF.searchUrl('appelstroop').indexOf('action=process') === -1 && OFF.searchUrl('appelstroop').indexOf('json=1') === -1 && OFF.searchUrl('appelstroop').indexOf('search_simple') === -1 && /[?&]ts=\d+/.test(OFF.searchUrlLegacy('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrlV1('appelstroop')));
+    check('#89/#97: runDiag fetch-search (productie = v1 cgi) -> /cgi/search.pl, ok + count + eerste namen/eans; mode cors, geen UA-header', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && ff.calls[0].mode === 'cors' && ff.calls[0].ua === undefined && urlParts(ff.calls[0].url).path === '/cgi/search.pl');
+    check('#97: searchUrl (productie) = v1 CGI /cgi/search.pl mét action=process+search_simple+json=1+ts; searchUrlV2 = /api/v2/search minimaal zónder v1-isms + ts; searchUrlLegacy = v2 mét v1-isms + ts', OFF.searchUrl('appelstroop').indexOf('/cgi/search.pl?') !== -1 && /[?&]action=process/.test(OFF.searchUrl('appelstroop')) && /[?&]search_simple=1/.test(OFF.searchUrl('appelstroop')) && /[?&]json=1/.test(OFF.searchUrl('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrl('appelstroop')) && OFF.searchUrlV2('appelstroop').indexOf('/api/v2/search?') !== -1 && OFF.searchUrlV2('appelstroop').indexOf('action=process') === -1 && OFF.searchUrlV2('appelstroop').indexOf('json=1') === -1 && OFF.searchUrlV2('appelstroop').indexOf('search_simple') === -1 && /[?&]ts=\d+/.test(OFF.searchUrlV2('appelstroop')) && OFF.searchUrlLegacy('appelstroop').indexOf('/api/v2/search?') !== -1 && /[?&]action=process/.test(OFF.searchUrlLegacy('appelstroop')) && /[?&]ts=\d+/.test(OFF.searchUrlLegacy('appelstroop')));
     r = await OFF.runDiag('search-legacy', { q: 'appelstroop', fetchImpl: ff.f });
     const legacyCall = ff.calls[ff.calls.length - 1];
     check('#95: runDiag search-legacy -> oude paramset (mét action=process/search_simple) als probe, count + namen in log', r.ok === true && /count=2, 2 resultaten/.test(r.detail) && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail) && legacyCall.url.indexOf('action=process') !== -1 && legacyCall.url.indexOf('search_simple=1') !== -1);
-    const v1f = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) });
-    r = await OFF.runDiag('search-v1', { q: 'appelstroop', fetchImpl: v1f });
-    check('#95: runDiag search-v1 -> /cgi/search.pl endpoint als probe, count + namen in log', r.ok === true && /count=1, 1 resultaten/.test(r.detail) && /Jumbo Appelstroop/.test(r.detail));
+    let v2url = '';
+    const v2f = async (u) => { v2url = String(u); return { ok: true, status: 200, text: async () => JSON.stringify({ count: 1, products: [PRODUCT_JSON.product] }) }; };
+    r = await OFF.runDiag('search-v2', { q: 'appelstroop', fetchImpl: v2f });
+    check('#97: runDiag search-v2 -> /api/v2/search (minimale v2-params) als vergelijkings-probe, count + namen in log', r.ok === true && /count=1, 1 resultaten/.test(r.detail) && /Jumbo Appelstroop/.test(r.detail) && urlParts(v2url).path === '/api/v2/search');
+    const sv2 = await OFF.searchProductsV2('appelstroop', v2f);
+    check('#97: searchProductsV2 -> /api/v2/search (v2-probe) parseert resultaten', sv2.length === 1 && sv2[0].ean === '8718452304653' && urlParts(v2url).path === '/api/v2/search');
     r = await OFF.runDiag('product-ean', { ean: '8718452304653', fetchImpl: ff.f });
     check('#93: runDiag product-ean met geldige EAN -> gevonden met naam + ean', r.ok === true && /Jumbo Appelstroop 450 g \[8718452304653\]/.test(r.detail));
     r = await OFF.runDiag('product-ean', { ean: '12', fetchImpl: ff.f });
@@ -337,7 +340,7 @@ async function main() {
     check('#48 UI: EAN-invoerveld + scan-knop + zoekveld + bronvermelding onderaan', !!t.inputByPlaceholder('EAN invoeren') && !!t.btnByText('scan') && h.indexOf('of zoek op productnaam') !== -1 && h.indexOf('Bron: Open Food Facts') !== -1 && h.indexOf('CC BY-SA 3.0') !== -1);
     check('#48 UI: bij openen direct automatische zoekopdracht op de productnaam (resultaten direct zichtbaar)', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && t.btnsByText('Kies').length === 2);
     const callsAtOpen = ff.calls.length;
-    check('#48 UI: auto-zoek gaat naar /api/v2/search met search_terms=appelstroop (per query, no-store)', callsAtOpen >= 1 && (() => { const p = urlParts(ff.calls[callsAtOpen - 1].url); return p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/search' && p.q === 'appelstroop' && ff.calls[callsAtOpen - 1].cache === 'no-store'; })());
+    check('#48/#97 UI: auto-zoek gaat naar /cgi/search.pl (v1 cgi) met search_terms=appelstroop (per query, no-store)', callsAtOpen >= 1 && (() => { const p = urlParts(ff.calls[callsAtOpen - 1].url); return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop' && ff.calls[callsAtOpen - 1].cache === 'no-store'; })());
 
     // scan zonder BarcodeDetector -> fallback-melding (handmatige invoer)
     t.btnByText('scan').props.onClick();
@@ -494,7 +497,7 @@ async function main() {
     check('#89 UI: knop "Diagnose tonen" aanwezig in het OFF-sheet', !!diagToggle);
     diagToggle.props.onClick();
     let h = t.html();
-    check('#89/#93 UI: diagnose-paneel open met probe-knoppen (fetch-search, search-legacy, search-v1, product-ean, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('fetch GET search (oude params)').length === 1 && t.btnsByText('fetch GET search (v1 cgi)').length === 1 && t.btnsByText('fetch GET product (EAN uit veld)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
+    check('#89/#93/#97 UI: diagnose-paneel open met probe-knoppen (fetch-search, search-legacy, search-v2, product-ean, XHR, <img>-tag, omgeving)', h.indexOf('Diagnose verbergen') !== -1 && t.btnsByText('fetch GET search (huidig)').length === 1 && t.btnsByText('fetch GET search (oude params)').length === 1 && t.btnsByText('fetch GET search (v2 api)').length === 1 && t.btnsByText('fetch GET product (EAN uit veld)').length === 1 && t.btnsByText('XMLHttpRequest GET').length === 1 && t.btnsByText('<img>-tag laden').length === 1 && t.btnsByText('Omgeving info').length === 1);
     t.btnsByText('fetch GET search (huidig)')[0].props.onClick();
     await tick(); await tick(); await tick();
     h = t.html();
@@ -529,7 +532,7 @@ async function main() {
       n++;
       if (failOn.has(n)) throw new Error('Failed to fetch');
       const parts = urlParts(String(u));
-      if (parts.host === 'world.openfoodfacts.org' && parts.path === '/api/v2/search') {
+      if (parts.host === 'world.openfoodfacts.org' && (parts.path === '/api/v2/search' || parts.path === '/cgi/search.pl')) { // #97: productie = /cgi/search.pl
         return { ok: true, status: 200, text: async () => JSON.stringify({ products: [PRODUCT_JSON.product] }), blob: async () => null };
       }
       if (parts.host === 'world.openfoodfacts.org' && parts.path.indexOf('/api/v2/product/') === 0) {
@@ -582,7 +585,7 @@ async function main() {
     qInput.props.onChange({ target: { value: '8718452811878' } }); // EAN als zoekterm
     await tick(); await tick(); await tick();
     const lookupCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/product/8718452811878.json'; });
-    const searchCall = ff.calls.some((c) => { const p = urlParts(c.url); return p.path === '/api/v2/search' && p.q === '8718452811878'; });
+    const searchCall = ff.calls.some((c) => { const p = urlParts(c.url); return (p.path === '/api/v2/search' || p.path === '/cgi/search.pl') && p.q === '8718452811878'; });
     check('#95 UI: EAN in zoekveld -> product-endpoint (geen search-call voor de EAN)', lookupCall && !searchCall);
   }
   {
@@ -592,7 +595,7 @@ async function main() {
       if (p.host === 'world.openfoodfacts.org' && p.path === '/api/v2/product/8718452811878.json') {
         return { ok: true, status: 200, text: async () => JSON.stringify({ status: 1, product: { code: '8718452811878', product_name: 'Appelstroop', brands: 'Testmerk', nutriments: {} } }), blob: async () => null };
       }
-      if (p.path === '/api/v2/search') return { ok: true, status: 200, text: async () => JSON.stringify({ count: 0, products: [] }), blob: async () => null };
+      if (p.path === '/cgi/search.pl') return { ok: true, status: 200, text: async () => JSON.stringify({ count: 0, products: [] }), blob: async () => null };
       return { ok: false, status: 404, text: async () => '', blob: async () => null };
     };
     const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: eanF, URL: { createObjectURL: () => 'blob:g', revokeObjectURL() {} } });
