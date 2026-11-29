@@ -182,6 +182,9 @@ function useAppStore() {
   const [offDetailFor, setOffDetailFor] = useState(null); // product-id met open product-detail-sheet (EAN gekoppeld)
   const [offDraft, setOffDraft] = useState({ ean: "", q: "", results: [], loading: false, error: null, restricted: false }); // werkstate koppelen/zoeken-sheet
   const [offScanning, setOffScanning] = useState(false); // barcode-scanner actief (indien ondersteund)
+  const [offDiag, setOffDiag] = useState([]); // #89: diagnoseresultaten in het OFF-sheet (sessie-only, niet gepersisteerd)
+  const [offDiagOpen, setOffDiagOpen] = useState(false); // #89: diagnose-paneel open?
+  const [offDiagBusy, setOffDiagBusy] = useState(false); // #89: er loopt een probe
 
   // ---- Delen via bestand (ADR-019): extra state ----
   // verwijderingsmarkeringen ("recipe:<id>" -> timestamp) zodat verwijderingen deelbaar zijn
@@ -520,6 +523,7 @@ function useAppStore() {
         setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results: prod ? [prod] : [], restricted: false, error: prod ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d));
       }
     } catch (err) {
+      setOffDiagOpen(true);
       setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
   }
@@ -543,8 +547,28 @@ function useAppStore() {
         return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
       });
     } catch (err) {
+      setOffDiagOpen(true);
       setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(err) } : d));
     }
+  }
+  // #89: diagnose-probe draaien (testknop in het OFF-sheet); resultaat als logregel bovenaan de lijst
+  async function runOffDiag(kind) {
+    if (!OFF) return;
+    setOffDiagBusy(true);
+    try {
+      const prod = offLinkFor ? products.find((p) => p.id === offLinkFor) : null;
+      const r = await OFF.runDiag(kind, { q: String(offDraft.q || (prod && prod.name) || "").trim(), imgUrl: prod && prod.offImageUrl });
+      const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
+      setOffDiag((list) => [
+        { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
+        ...list,
+      ].slice(0, 30));
+    } finally {
+      setOffDiagBusy(false);
+    }
+  }
+  function clearOffDiag() {
+    setOffDiag([]);
   }
   async function offScan() {
     // Barcode-scannen alleen als de browser BarcodeDetector + camera ondersteunt; anders handmatige EAN-invoer
@@ -1829,7 +1853,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearOffDiag, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, runOffDiag, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2830,6 +2854,20 @@ module.exports.default = {
   "Categorie van dit product": "Categorie van dit product",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.",
   "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).",
+  "Diagnose tonen": "Diagnose tonen",
+  "Diagnose verbergen": "Diagnose verbergen",
+  "Test bezig…": "Test bezig…",
+  "Log wissen": "Log wissen",
+  "fetch GET search (huidig)": "fetch GET search (huidig)",
+  "fetch GET search zónder headers": "fetch GET search zónder headers",
+  "fetch GET product (EAN)": "fetch GET product (EAN)",
+  "fetch no-cors (opaque)": "fetch no-cors (opaque)",
+  "fetch HEAD": "fetch HEAD",
+  "XMLHttpRequest GET": "XMLHttpRequest GET",
+  "fetch foto als blob": "fetch foto als blob",
+  "<img>-tag laden": "<img>-tag laden",
+  "fetch zelfde origin (manifest)": "fetch zelfde origin (manifest)",
+  "Omgeving info": "Omgeving info",
 };
 
 },
@@ -3283,6 +3321,20 @@ module.exports.default = {
   "Categorie van dit product": "Category of this product",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Too many calls to Open Food Facts (rate limit) — please try again in a minute.",
   "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Network error (offline, CORS-blocked or domain blocked): {fout} — Open Food Facts is only reachable online and the browser must allow the cross-origin request (this does not work via file://: use a local web server or GitHub Pages/HTTPS).",
+  "Diagnose tonen": "Show diagnostics",
+  "Diagnose verbergen": "Hide diagnostics",
+  "Test bezig…": "Running test…",
+  "Log wissen": "Clear log",
+  "fetch GET search (huidig)": "fetch GET search (current)",
+  "fetch GET search zónder headers": "fetch GET search without headers",
+  "fetch GET product (EAN)": "fetch GET product (EAN)",
+  "fetch no-cors (opaque)": "fetch no-cors (opaque)",
+  "fetch HEAD": "fetch HEAD",
+  "XMLHttpRequest GET": "XMLHttpRequest GET",
+  "fetch foto als blob": "fetch image as blob",
+  "<img>-tag laden": "load <img> tag",
+  "fetch zelfde origin (manifest)": "fetch same origin (manifest)",
+  "Omgeving info": "Environment info",
 };
 
 },
@@ -3736,6 +3788,20 @@ module.exports.default = {
   "Categorie van dit product": "Catégorie de ce produit",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Trop d'appels vers Open Food Facts (limite de débit) — réessayez dans une minute.",
   "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Erreur réseau (hors ligne, CORS bloqué ou domaine bloqué) : {fout} — Open Food Facts n'est accessible qu'en ligne et le navigateur doit autoriser la requête cross-origin (ça ne fonctionne pas via file:// : utilisez un serveur web local ou GitHub Pages/HTTPS).",
+  "Diagnose tonen": "Afficher le diagnostic",
+  "Diagnose verbergen": "Masquer le diagnostic",
+  "Test bezig…": "Test en cours…",
+  "Log wissen": "Effacer le journal",
+  "fetch GET search (huidig)": "fetch GET search (actuel)",
+  "fetch GET search zónder headers": "fetch GET search sans en-têtes",
+  "fetch GET product (EAN)": "fetch GET product (EAN)",
+  "fetch no-cors (opaque)": "fetch no-cors (opaque)",
+  "fetch HEAD": "fetch HEAD",
+  "XMLHttpRequest GET": "XMLHttpRequest GET",
+  "fetch foto als blob": "fetch image en blob",
+  "<img>-tag laden": "charger la balise <img>",
+  "fetch zelfde origin (manifest)": "fetch même origine (manifest)",
+  "Omgeving info": "Infos environnement",
 };
 
 },
@@ -4189,6 +4255,20 @@ module.exports.default = {
   "Categorie van dit product": "Kategorie dieses Produkts",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Zu viele Anfragen an Open Food Facts (Rate-Limit) — versuche es in einer Minute erneut.",
   "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netzwerkfehler (offline, CORS blockiert oder Domain blockiert): {fout} — Open Food Facts ist nur online erreichbar und der Browser muss den Cross-Origin-Aufruf erlauben (über file:// funktioniert das nicht: nutze einen lokalen Webserver oder GitHub Pages/HTTPS).",
+  "Diagnose tonen": "Diagnose anzeigen",
+  "Diagnose verbergen": "Diagnose ausblenden",
+  "Test bezig…": "Test läuft…",
+  "Log wissen": "Protokoll löschen",
+  "fetch GET search (huidig)": "fetch GET search (aktuell)",
+  "fetch GET search zónder headers": "fetch GET search ohne Header",
+  "fetch GET product (EAN)": "fetch GET product (EAN)",
+  "fetch no-cors (opaque)": "fetch no-cors (opak)",
+  "fetch HEAD": "fetch HEAD",
+  "XMLHttpRequest GET": "XMLHttpRequest GET",
+  "fetch foto als blob": "Foto per fetch als Blob",
+  "<img>-tag laden": "<img>-Tag laden",
+  "fetch zelfde origin (manifest)": "fetch gleiche Origin (Manifest)",
+  "Omgeving info": "Umgebungsinfos",
 };
 
 },
@@ -4569,7 +4649,7 @@ const { UNITS, UNIT_GROUP, ingUnit, matchProducts } = __imp0;
 const __imp1 = require("../i18n/index.js");
 const { t } = __imp1;
 const __imp2 = require("../lib/externals.js");
-const { PN } = __imp2;
+const { PN, OFF } = __imp2;
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -4728,7 +4808,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 function createOffSheets(ctx) {
-  const { offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, prodById, prodImgs, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
+  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -4739,7 +4819,15 @@ function createOffSheets(ctx) {
                 /*#__PURE__*/React.createElement("div", { "className": "rounded-lg bg-amber-50 border border-amber-200 p-2 text-[11px] text-amber-800 mt-2" }, t("EAN-8 (20–29) is niet uniek (restricted circulation, o.a. Lidl): alle matches worden getoond ter desambiguatie."))
               ), offDraft.loading && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-2" }, t("Zoeken…")), offDraft.error && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-red-600 mt-2" }, offDraft.error), offDraft.error && !offDraft.loading && (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1", "onClick": () => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q)) }, t("Probeer opnieuw"))
-              ), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
+              ), /*#__PURE__*/React.createElement("div", { "className": "mt-2 border-t border-stone-200 pt-2" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => setOffDiagOpen(!offDiagOpen) }, offDiagOpen ? t("Diagnose verbergen") : t("Diagnose tonen")), offDiagOpen && (
+                  /*#__PURE__*/React.createElement("div", { "className": "mt-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1.5" }, (OFF && OFF.DIAG_PROBES ? OFF.DIAG_PROBES : []).map((p) => (
+                        /*#__PURE__*/React.createElement("button", { "key": p.kind, "type": "button", "className": "chip", "disabled": offDiagBusy, "onClick": () => void runOffDiag(p.kind) }, t(p.label))
+                      ))), offDiagBusy && /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, t("Test bezig…")), offDiag.length > 0 && (
+                      /*#__PURE__*/React.createElement("div", { "className": "mt-1.5 max-h-52 overflow-auto rounded-lg bg-stone-50 border border-stone-200 p-2 flex flex-col gap-1" }, offDiag.map((r) => (
+                          /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "text-[11px] break-words" }, /*#__PURE__*/React.createElement("span", { "className": r.ok ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold" }, r.ok ? "OK" : "FOUT"), " · ", r.at, r.status != null ? " · HTTP " + r.status : "", " · ", /*#__PURE__*/React.createElement("span", { "className": "font-medium" }, r.label), " — ", r.detail)
+                        )), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1 self-start", "onClick": clearOffDiag }, t("Log wissen")))
+                    ))
+                )), /*#__PURE__*/React.createElement("div", { "className": "flex flex-col gap-1.5 mt-2" }, offDraft.results.map((r) => (
                   /*#__PURE__*/React.createElement("div", { "key": r.ean, "className": "flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2" }, r.imageUrl ? (
                       /*#__PURE__*/React.createElement("img", { "src": r.imageUrl, "alt": "", "className": "w-10 h-10 rounded-lg object-cover shrink-0" })
                     ) : (

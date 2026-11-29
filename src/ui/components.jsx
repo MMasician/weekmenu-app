@@ -2,7 +2,7 @@
 import React from "react";
 import { UNITS, UNIT_GROUP, ingUnit, matchProducts } from "../domain/catalog.js";
 import { t } from "../i18n/index.js";
-import { PN } from "../lib/externals.js";
+import { PN, OFF } from "../lib/externals.js";
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 export function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -388,7 +388,7 @@ const OFF_NUTRI_ROWS = [
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 export function createOffSheets(ctx) {
-  const { offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, prodById, prodImgs, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
+  const { clearOffDiag, offDetailFor, offDiag, offDiagBusy, offDiagOpen, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, prodById, prodImgs, runOffDiag, setOffDetailFor, setOffDiagOpen, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -438,6 +438,35 @@ export function createOffSheets(ctx) {
               {offDraft.error && !offDraft.loading && (
                 <button type="button" className="chip mt-1" onClick={() => (offDraft.ean ? void offLookup(offDraft.ean) : void offSearch(offDraft.q))}>{t("Probeer opnieuw")}</button>
               )}
+              {/* #89: diagnose-paneel met testknoppen (elke knop stuurt een net andere request) + resultatlog */}
+              <div className="mt-2 border-t border-stone-200 pt-2">
+                <button type="button" className="chip" onClick={() => setOffDiagOpen(!offDiagOpen)}>
+                  {offDiagOpen ? t("Diagnose verbergen") : t("Diagnose tonen")}
+                </button>
+                {offDiagOpen && (
+                  <div className="mt-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(OFF && OFF.DIAG_PROBES ? OFF.DIAG_PROBES : []).map((p) => (
+                        <button key={p.kind} type="button" className="chip" disabled={offDiagBusy} onClick={() => void runOffDiag(p.kind)}>
+                          {t(p.label)}
+                        </button>
+                      ))}
+                    </div>
+                    {offDiagBusy && <div className="text-xs text-stone-400 mt-1">{t("Test bezig…")}</div>}
+                    {offDiag.length > 0 && (
+                      <div className="mt-1.5 max-h-52 overflow-auto rounded-lg bg-stone-50 border border-stone-200 p-2 flex flex-col gap-1">
+                        {offDiag.map((r) => (
+                          <div key={r.id} className="text-[11px] break-words">
+                            <span className={r.ok ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold"}>{r.ok ? "OK" : "FOUT"}</span>
+                            {" · "}{r.at}{r.status != null ? " · HTTP " + r.status : ""}{" · "}<span className="font-medium">{r.label}</span>{" — "}{r.detail}
+                          </div>
+                        ))}
+                        <button type="button" className="chip mt-1 self-start" onClick={clearOffDiag}>{t("Log wissen")}</button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="flex flex-col gap-1.5 mt-2">
                 {offDraft.results.map((r) => (
                   <div key={r.ean} className="flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2">

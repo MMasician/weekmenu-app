@@ -159,11 +159,114 @@
     return res.blob();
   }
 
+
+  // #89: diagnose-probes — testknoppen in het OFF-sheet. Elke probe stuurt een net andere
+  // request-variant naar OFF (of controleert de omgeving) en geeft { ok, status, detail } terug;
+  // de app toont dit als logregel in het sheet zodat feedback te verzamelen is.
+  const DIAG_PROBES = [
+    { kind: 'fetch-search', label: 'fetch GET search (huidig)' },
+    { kind: 'fetch-bare', label: 'fetch GET search zónder headers' },
+    { kind: 'fetch-product', label: 'fetch GET product (EAN)' },
+    { kind: 'fetch-nocors', label: 'fetch no-cors (opaque)' },
+    { kind: 'fetch-head', label: 'fetch HEAD' },
+    { kind: 'xhr-search', label: 'XMLHttpRequest GET' },
+    { kind: 'fetch-img', label: 'fetch foto als blob' },
+    { kind: 'img-tag', label: '<img>-tag laden' },
+    { kind: 'same-origin', label: 'fetch zelfde origin (manifest)' },
+    { kind: 'env', label: 'Omgeving info' },
+  ];
+  const DIAG_IMG_URL = IMG_PREFIX + '871/845/230/4653/front_nl.400.jpg';
+
+  async function runDiag(kind, opts) {
+    opts = opts || {};
+    const q = String(opts.q || 'appelstroop').trim() || 'appelstroop';
+    const f = opts.fetchImpl || (typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null);
+    const imgUrl = imgUrlAllowed(opts.imgUrl) ? opts.imgUrl : (imgUrlAllowed(DIAG_IMG_URL) ? DIAG_IMG_URL : null);
+    try {
+      if (kind === 'env') {
+        const nav = typeof navigator !== 'undefined' ? navigator : null;
+        const loc = typeof location !== 'undefined' ? location : null;
+        return { ok: true, detail: 'url=' + (loc ? loc.href : '?') + ' · onLine=' + (nav ? String(nav.onLine) : '?') + ' · conn=' + (nav && /** @type {any} */ (nav).connection ? String(/** @type {any} */ (nav).connection.effectiveType || '?') : 'nee') + ' · SW=' + (nav && nav.serviceWorker && nav.serviceWorker.controller ? 'actief' : 'geen') + ' · caches=' + (typeof caches !== 'undefined' ? 'ja' : 'nee') };
+      }
+      if (kind === 'fetch-search') {
+        const res = await searchProducts(q, f);
+        return { ok: true, status: 200, detail: res.length + ' resultaten voor "' + q + '"' };
+      }
+      if (kind === 'fetch-product') {
+        const p = await lookupEan('8718452304653', f);
+        return { ok: !!p, status: 200, detail: p ? 'gevonden: ' + p.fullName : 'onbekend product (status 0)' };
+      }
+      if (!f) return { ok: false, detail: 'offline: geen fetch beschikbaar' };
+      if (kind === 'fetch-bare') {
+        const res = await f(assertApiUrl(searchUrl(q)), { mode: 'cors', cache: 'no-store' }); // géén headers: pure simple request
+        if (!res) return { ok: false, detail: 'geen response' };
+        const text = res.ok ? await res.text() : '';
+        let parseOk = 'nee';
+        if (res.ok) { try { JSON.parse(text); parseOk = 'ja'; } catch (e) { parseOk = 'nee'; } }
+        return { ok: res.ok, status: res.status, detail: res.status === 429 ? 'rate-limit' : (res.ok ? 'body leesbaar (' + text.length + ' tekens, JSON.parse: ' + parseOk + ')' : 'HTTP ' + res.status) };
+      }
+      if (kind === 'fetch-nocors') {
+        const res = await f(assertApiUrl(searchUrl(q)), { mode: 'no-cors', cache: 'no-store' });
+        if (!res) return { ok: false, detail: 'geen response' };
+        return { ok: true, status: res.status, detail: 'opaque response (type=' + res.type + '): netwerk bereikbaar, body NIET leesbaar zonder CORS' };
+      }
+      if (kind === 'fetch-head') {
+        const res = await f(assertApiUrl(searchUrl(q)), { method: 'HEAD', cache: 'no-store' });
+        if (!res) return { ok: false, detail: 'geen response' };
+        return { ok: res.ok, status: res.status, detail: res.status === 429 ? 'rate-limit' : (res.ok ? 'HEAD ok' : 'HTTP ' + res.status) };
+      }
+      if (kind === 'xhr-search') {
+        if (typeof XMLHttpRequest === 'undefined') return { ok: false, detail: 'XMLHttpRequest niet beschikbaar in deze omgeving' };
+        return await new Promise((resolve) => {
+          const x = new XMLHttpRequest();
+          let done = false;
+          const fin = (r) => { if (!done) { done = true; resolve(r); } };
+          x.timeout = 15000;
+          x.onload = () => fin({ ok: x.status >= 200 && x.status < 300, status: x.status, detail: 'XHR onload; responseText leesbaar: ' + (typeof x.responseText === 'string' && x.responseText.length ? 'ja (' + x.responseText.length + ' tekens)' : 'nee') });
+          x.onerror = () => fin({ ok: false, detail: 'XHR onerror (netwerk- of CORS-fout)' });
+          x.ontimeout = () => fin({ ok: false, detail: 'XHR timeout na 15 s' });
+          try {
+            x.open('GET', assertApiUrl(searchUrl(q)), true);
+            x.setRequestHeader('Accept', 'application/json');
+            x.send();
+          } catch (e) {
+            fin({ ok: false, detail: 'XHR exception: ' + (e && e.message ? e.message : String(e)) });
+          }
+        });
+      }
+      if (kind === 'fetch-img') {
+        if (!imgUrl) return { ok: false, detail: 'geen geldige OFF-foto-URL' };
+        const blob = await downloadImage(imgUrl, f, 400);
+        return { ok: !!blob, status: blob ? 200 : null, detail: blob ? 'blob opgehaald (' + blob.size + ' bytes)' : 'geen blob (HTTP-fout)' };
+      }
+      if (kind === 'img-tag') {
+        if (!imgUrl) return { ok: false, detail: 'geen geldige OFF-foto-URL' };
+        if (typeof Image === 'undefined') return { ok: false, detail: 'Image niet beschikbaar in deze omgeving' };
+        return await new Promise((resolve) => {
+          const im = new Image();
+          let done = false;
+          const fin = (r) => { if (!done) { done = true; resolve(r); } };
+          im.onload = () => fin({ ok: true, status: 200, detail: '<img> geladen (' + im.naturalWidth + 'x' + im.naturalHeight + ') — laden via <img> heeft geen CORS nodig' });
+          im.onerror = () => fin({ ok: false, detail: '<img> onerror (foto niet bereikbaar vanaf dit apparaat)' });
+          im.src = imgUrl;
+        });
+      }
+      if (kind === 'same-origin') {
+        const res = await f('manifest.webmanifest', { cache: 'no-store' });
+        if (!res) return { ok: false, detail: 'geen response' };
+        return { ok: res.ok, status: res.status, detail: res.ok ? 'same-origin fetch ok (app zelf prima bereikbaar)' : 'HTTP ' + res.status };
+      }
+      return { ok: false, detail: 'onbekende probe: ' + String(kind) };
+    } catch (e) {
+      return { ok: false, status: null, detail: e && e.message ? e.message : String(e) };
+    }
+  }
+
   return {
-    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE,
+    API_HOST, IMG_PREFIX, USER_AGENT, SEARCH_PAGE_SIZE, DIAG_PROBES, DIAG_IMG_URL,
     cleanEan, isEan, isRestrictedEan8,
     productUrl, searchUrl, assertApiUrl, imgUrlAllowed, toSizedImageUrl,
     num, parseNutriments, parseProduct, parseProductResponse, parseSearchResponse,
-    fetchJson, lookupEan, searchProducts, downloadImage,
+    fetchJson, lookupEan, searchProducts, downloadImage, runDiag,
   };
 });
