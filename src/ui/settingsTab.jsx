@@ -7,7 +7,7 @@ import { THEMES } from "../domain/settings.js";
 
 export function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { applyImportReview, catFilters, catOpen, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeGroup, mergeKanjerId, openMergeGroup, openProdCard, pnBadgeMap, pnDupGroups, prodQuery, products, recipes, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergeKanjerId, setProdQuery, setShareToast, settings, shareToast, shopCats, stock, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -305,21 +305,13 @@ export function createSettingsTab(ctx) {
             <span className="text-xs text-stone-400">{products.length}</span>
             <span className="ml-auto text-xs text-stone-400">{catOpen ? "▾" : "▸"}</span>
           </button>
+          {catOpen && (
+            <button type="button" className={`chip${mergePickMode ? " on" : ""}`} title="Producten zelf selecteren om samen te voegen" onClick={() => setMergePickMode((m) => !m)}>☑ Selecteer</button>
+          )}
           {infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten)."))}
         </div>
         {catOpen && (
         <div>
-        {pnDupGroups.length > 0 && (
-          <div className="border border-amber-200 bg-amber-50 rounded-xl px-3 py-2 mb-2 text-xs">
-            <div className="font-semibold mb-1">{pnDupGroups.length} duplicaatgroep(en) gevonden</div>
-            {pnDupGroups.map((g) => (
-              <div key={g[0].id} className="flex items-center gap-2 py-0.5">
-                <span className="flex-1 min-w-0 truncate">{g.map((p) => p.name).join(" \u00b7 ")}</span>
-                <button type="button" className="chip" onClick={() => openMergeGroup(g)}>Samenvoegen\u2026</button>
-              </div>
-            ))}
-          </div>
-        )}
         <div className="searchbar" style={{ boxShadow: "none" }}>
           <span className="sicon">🔍</span>
           <input className="recipe-search" value={prodQuery} placeholder="Zoek product…" onChange={(e) => setProdQuery(e.target.value)} />
@@ -343,12 +335,14 @@ export function createSettingsTab(ctx) {
           {filteredProducts.map((p) => (
             <div key={p.id}>
               <div className="flex items-center gap-2 px-3 py-2">
+                {mergePickMode && (
+                  <input type="checkbox" checked={mergeSelect.includes(p.id)} onChange={() => toggleMergeSelect(p.id)} title="Selecteer om samen te voegen" />
+                )}
                 <span className="flex-1 min-w-0 text-sm">
                   <button type="button" className="prodlink" onClick={() => openProdCard("cat-" + p.id, p.id)}>{p.name}</button>
                 </span>
                 <span className="chip">{p.cat}</span>
                 {p.unit && <span className="chip" title="Standaardeenheid">{p.unit}</span>}
-                {pnBadgeMap[p.id] ? <span className="chip" title="Aantal duplicaten in de catalogus \u2014 samenvoegen via de melding hierboven">\u00d7{pnBadgeMap[p.id]}</span> : null}
                 {p.market && <span className="chip mkt" title="Winkelvoorkeur">{marketChip(p.market)}</span>}
                 <span className="text-xs text-stone-400 shrink-0" title="Aantal keer gebruikt">{usageCount(p.id)}×</span>
                 <button className="delbtn" title="Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)" onClick={() => deleteProductCatalog(p.id)}>✕</button>
@@ -360,6 +354,13 @@ export function createSettingsTab(ctx) {
             <div className="px-3 py-3 text-sm text-stone-400 text-center">Geen producten gevonden.</div>
           )}
         </div>
+        {mergePickMode && (
+          <div className="flex items-center gap-2 mt-2">
+            <span className="text-xs text-stone-500">{t("{n} geselecteerd", { n: mergeSelect.length })}</span>
+            <button type="button" className="chip on" disabled={mergeSelect.length < 2} onClick={startMerge}>Samenvoegen…</button>
+            <button type="button" className="chip" onClick={clearMergeSelect}>Wis</button>
+          </div>
+        )}
         <div className="text-xs text-stone-400 mt-1">{filteredProducts.length} van {products.length} producten · A–Z</div>
         </div>
         )}
@@ -367,7 +368,7 @@ export function createSettingsTab(ctx) {
     </div>
   );
 
-  // issue #59: merge-sheet (kanjer kiezen + bevestigen)
+  // issue #80: merge-sheet (kanjer kiezen + per-recept tag-voorstellen bewerkbaar) + split-sheet
   const renderMergeSheet = () => (
     <div>
       <div className="backdrop" onClick={() => setMergeGroup(null)} />
@@ -377,17 +378,34 @@ export function createSettingsTab(ctx) {
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
               <div className="text-sm font-semibold">Producten samenvoegen</div>
-              {infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld."))}
+              {infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten."))}
             </div>
             <button onClick={() => setMergeGroup(null)} className="text-stone-400 px-1 text-lg leading-none">\u2715</button>
           </div>
           {mergeGroup && mergeGroup.map((p) => (
             <label key={p.id} className="flex items-center gap-2 py-1 text-sm">
-              <input type="radio" name="kanjer" checked={mergeKanjerId === p.id} onChange={() => setMergeKanjerId(p.id)} />
+              <input type="radio" name="kanjer" checked={mergeKanjerId === p.id} onChange={() => chooseKanjer(p.id)} />
               <span className="flex-1 min-w-0 truncate">{p.name}</span>
               <span className="text-xs text-stone-400">{usageCount(p.id)}\u00d7</span>
             </label>
           ))}
+          {mergeGroup && mergeAffected().length > 0 && (
+            <div className="mt-3">
+              <div className="text-xs font-medium text-stone-500 mb-1">Tags per recept (voorgesteld uit de benaming — zelf aan te passen):</div>
+              {mergeAffected().map((a) => (
+                <label key={a.key} className="flex items-center gap-2 py-1 text-xs">
+                  <span className="flex-1 min-w-0 truncate" title={a.recipeName + " — " + a.variantName}>{a.recipeName} · {a.variantName}</span>
+                  <input
+                    className="w-32 border rounded-lg px-2 py-1 text-xs shrink-0"
+                    value={mergeTagDrafts[a.key] ?? a.suggested.join(", ")}
+                    placeholder="tag(s)…"
+                    title="Tag(s) op dit ingrediënt na de merge — leeg = geen tag"
+                    onChange={(e) => setMergeTagDraft(a.key, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
           <div className="flex gap-2 mt-3">
             <button className="btn-primary flex-1" onClick={doMerge} disabled={!mergeKanjerId}>Samenvoegen</button>
             <button className="btn-ghost" onClick={() => setMergeGroup(null)}>Annuleren</button>
@@ -398,5 +416,58 @@ export function createSettingsTab(ctx) {
   );
 
 
-  return { renderDelenSheets, renderSettingsTab, renderMergeSheet };
+  // issue #80: split-sheet (onderdelen met per stuk aanpasbare naam + EN/OF-relatie)
+  const renderSplitSheet = () => {
+    if (!splitFor) return null;
+    const p = prodById[splitFor];
+    if (!p) return null;
+    const valid = [...new Set(splitParts.map((x) => x.name.trim()).filter(Boolean))].length >= 2;
+    return (
+      <div>
+        <div className="backdrop" onClick={() => setSplitFor(null)} />
+        <div className="sheet">
+          <div className="handle" />
+          <div className="px-4 pb-4">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <div className="text-sm font-semibold">Product splitsen</div>
+                {infoBtn("split", t("Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen."))}
+              </div>
+              <button onClick={() => setSplitFor(null)} className="text-stone-400 px-1 text-lg leading-none">✕</button>
+            </div>
+            <div className="text-xs text-stone-500 mb-2">Te splitsen product: <span className="font-medium">{p.name}</span></div>
+            {splitParts.map((pt, i) => (
+              <div key={i} className="flex items-center gap-2 py-0.5">
+                <input
+                  className="flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm"
+                  value={pt.name}
+                  placeholder="Naam onderdeel…"
+                  onChange={(e) => setSplitPart(i, e.target.value)}
+                />
+                {splitParts.length > 2 && (
+                  <button type="button" className="text-stone-300 hover:text-red-500 text-sm" title="Onderdeel verwijderen" onClick={() => removeSplitPart(i)}>✕</button>
+                )}
+              </div>
+            ))}
+            <button type="button" className="chip mt-1" onClick={addSplitPart}>+ onderdeel toevoegen</button>
+            <div className="text-xs font-medium text-stone-500 mt-3 mb-1">Relatie tussen de onderdelen:</div>
+            <label className="flex items-center gap-2 py-1 text-sm">
+              <input type="radio" name="splitrel" checked={splitRelation === "or"} onChange={() => setSplitRelation("or")} />
+              <span>OF — één van beide (één tag met alle opties)</span>
+            </label>
+            <label className="flex items-center gap-2 py-1 text-sm">
+              <input type="radio" name="splitrel" checked={splitRelation === "and"} onChange={() => setSplitRelation("and")} />
+              <span>EN — beide nodig (aparte ingrediënt-rijen)</span>
+            </label>
+            <div className="flex gap-2 mt-3">
+              <button className="btn-primary flex-1" onClick={doSplit} disabled={!valid}>Splitsen</button>
+              <button className="btn-ghost" onClick={() => setSplitFor(null)}>Annuleren</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return { renderDelenSheets, renderSettingsTab, renderMergeSheet, renderSplitSheet };
 }

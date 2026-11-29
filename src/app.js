@@ -26,7 +26,7 @@ const { t } = __imp8;
 // de hele boom kan uitvouwen; alle hooks blijven in useAppStore.
 module.exports.default = function App() {
   const ctx = useAppStore();
-  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
+  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
   const tabIcons = THEME_TAB_ICONS[settings.theme] || THEME_TAB_ICONS.standaard; // #40: feestthema's eigen iconen
   const tabs = [
     { key: "menu", label: t("Weekmenu"), icon: tabIcons.menu },
@@ -48,7 +48,7 @@ module.exports.default = function App() {
             /*#__PURE__*/React.createElement("button", { "key": tb.key, "onClick": () => goTab(tb.key), "title": tb.label, "aria-label": tb.label, "className": `tabbtn ${tab === tb.key ? "bg-stone-800 text-white" : "text-stone-500 hover:bg-stone-100"}` }, /*#__PURE__*/React.createElement("span", { "className": "tabicon" }, tb.icon), tab === tb.key && /*#__PURE__*/React.createElement("span", { "className": "tablabel" }, tb.label), tb.key === "shopping" && totalItems > 0 && (
                 /*#__PURE__*/React.createElement("span", { "className": "tabbadge", "title": t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems }) }, `${doneItems}/${totalItems}`)
               ))
-          ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), mergeGroup && settingsViews.renderMergeSheet(), offViews.renderOffSheets(), pnToast && (
+          ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), mergeGroup && settingsViews.renderMergeSheet(), splitFor && settingsViews.renderSplitSheet(), offViews.renderOffSheets(), pnToast && (
           /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" } }, __t("\\u27f2 Ongedaan maken")), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" } }, __t("\\u2715")))
         ), tab === "menu" && menuViews.renderMenuTab(), tab === "recipes" && recipesViews.renderRecipesTab(), tab === "stock" && stockViews.renderStockTab(), tab === "shopping" && shoppingViews.renderShoppingTab(), tab === "settings" && settingsViews.renderSettingsTab(), tab === "settings" && settingsViews.renderDelenSheets(), tab === "menu" && dateSheetOpen && menuViews.renderDateSheet(), tab === "menu" && rulesSheetOpen && menuViews.renderRulesSheet(), tab === "menu" && deviationKey && menuViews.renderDeviationSheet()))
   );
@@ -160,13 +160,19 @@ function useAppStore() {
   const [prodQuery, setProdQuery] = useState("");
   const [catOpen, setCatOpen] = useState(false); // #44: productcatalogus initieel ingeklapt (vluchtig)
   const [catFilters, setCatFilters] = useState([]); // #44: actieve categorie-filters (leeg = alle)
-  // ---- issue #59: productnormalisatie (duplicaten samenvoegen, per-recept tags, sessie-undo) ----
-  const [mergeGroup, setMergeGroup] = useState(null); // duplicaatgroep in de merge-sheet
+  // ---- issue #80: handmatig mergen/splitsen + of-relaties (ADR-025; opvolger van #59) ----
+  const [mergeGroup, setMergeGroup] = useState(null); // handmatig geselecteerde producten in de merge-sheet
   const [mergeKanjerId, setMergeKanjerId] = useState(null);
+  const [mergeSelect, setMergeSelect] = useState([]); // ids geselecteerd in de catalogus (selectiemodus)
+  const [mergePickMode, setMergePickMode] = useState(false);
+  const [mergeTagDrafts, setMergeTagDrafts] = useState({}); // "rid:idx" -> vrije tekst met tag-voorstellen (bewerkbaar)
+  const [splitFor, setSplitFor] = useState(null); // product-id in de split-sheet
+  const [splitParts, setSplitParts] = useState([]); // [{ name }] — per onderdeel aanpasbare naam
+  const [splitRelation, setSplitRelation] = useState("or"); // "or" | "and"
+  const [orDrafts, setOrDrafts] = useState({}); // "rid:idx" / "new:idx" -> getypt of-alternatief
+  const [orOpen, setOrOpen] = useState(null); // key met open of-invoerveld
   const [pnToast, setPnToast] = useState(null); // { msg, canUndo }
-  const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merges (in-memory; na herladen permanent)
-  const pnDupGroups = useMemo(() => (PN ? PN.findDuplicateGroups(products) : []), [products]);
-  const pnBadgeMap = useMemo(() => (PN ? PN.duplicateBadgeMap(products) : {}), [products]);
+  const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merge/split (in-memory; na herladen permanent)
   // ---- issue #60: foto per gerecht (recipeId -> objectURL) ----
   const [dishImgs, setDishImgs] = useState({});
   const [fotoFor, setFotoFor] = useState(null); // recept-id waarvoor de file-picker open is
@@ -722,7 +728,7 @@ function useAppStore() {
   function updateTakeawayLink(i, patch) {
     updateSettings({ takeawayLinks: (settings.takeawayLinks || []).map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   }
-  // ---- issue #59: duplicaten samenvoegen via PN.mergeProducts (kanjer + per-recept tags + undo) ----
+  // ---- issue #80: handmatig mergen/splitsen + of-relaties (ADR-025; opvolger van #59) ----
   // PN gebruikt `productId` op ingrediënten; main gebruikt `pid` — hier omgerekend.
   function pnRecipesToMain(rs) {
     return (rs || []).map((r) => ({
@@ -734,29 +740,83 @@ function useAppStore() {
       }),
     }));
   }
-  function openMergeGroup(group) {
-    const kanjer = PN ? PN.pickKanjer(group, recipes) : group[0];
-    setMergeGroup(group);
-    setMergeKanjerId(kanjer ? kanjer.id : null);
-  }
-  function doMerge() {
-    if (!PN || !mergeGroup || mergeGroup.length < 2) return;
-    const ids = mergeGroup.map((p) => p.id);
-    const pnRecipes = recipes.map((r) => ({
+  function pnRecipesFromMain(rs) {
+    return (rs || []).map((r) => ({
       ...r,
       ingredients: (r.ingredients || []).map((i) => ({ ...i, productId: i.pid != null ? i.pid : i.productId })),
     }));
+  }
+  // Geen automatische duplicaat-voorstellen meer: de gebruiker vinkt zelf producten aan (selectiemodus).
+  function toggleMergeSelect(pid) {
+    setMergeSelect((sel) => (sel.includes(pid) ? sel.filter((x) => x !== pid) : [...sel, pid]));
+  }
+  function clearMergeSelect() { setMergeSelect([]); setMergePickMode(false); }
+  // Ingrediënten die bij de merge geraakt worden (niet-kanjer varianten), met tag-voorstel uit de benaming.
+  function mergeAffectedFor(group, kanjerId) {
+    if (!group || !group.length) return [];
+    const kanjer = group.find((p) => p.id === kanjerId) || null;
+    const ids = {};
+    group.forEach((p) => { ids[p.id] = true; });
+    const out = [];
+    recipes.forEach((r) => (r.ingredients || []).forEach((ing, idx) => {
+      if (typeof ing === "object" && ing && ing.pid && ids[ing.pid] && (!kanjer || ing.pid !== kanjer.id)) {
+        const variant = group.find((p) => p.id === ing.pid);
+        out.push({
+          key: r.id + ":" + idx,
+          recipeName: r.name,
+          variantName: variant ? variant.name : ing.name || "",
+          suggested: kanjer && variant && PN ? PN.deriveTags(kanjer.name, variant.name) : [],
+        });
+      }
+    }));
+    return out;
+  }
+  function mergeAffected() { return mergeAffectedFor(mergeGroup, mergeKanjerId); }
+  function seedMergeTagDrafts(group, kanjerId) {
+    const drafts = {};
+    mergeAffectedFor(group, kanjerId).forEach((a) => { drafts[a.key] = a.suggested.join(", "); });
+    return drafts;
+  }
+  function startMerge() {
+    const group = products.filter((p) => mergeSelect.includes(p.id));
+    if (group.length < 2) return;
+    const kanjer = PN ? PN.pickKanjer(group, recipes) : group[0];
+    const kanjerId = kanjer ? kanjer.id : group[0].id;
+    setMergeGroup(group);
+    setMergeKanjerId(kanjerId);
+    setMergeTagDrafts(seedMergeTagDrafts(group, kanjerId));
+  }
+  function chooseKanjer(pid) {
+    setMergeKanjerId(pid);
+    if (mergeGroup) setMergeTagDrafts(seedMergeTagDrafts(mergeGroup, pid));
+  }
+  function setMergeTagDraft(key, val) { setMergeTagDrafts((d) => ({ ...d, [key]: val })); }
+  function doMerge() {
+    if (!PN || !mergeGroup || mergeGroup.length < 2) return;
+    const ids = mergeGroup.map((p) => p.id);
+    const pnRecipes = pnRecipesFromMain(recipes);
+    // per ingrediënt ("rid:idx") eigen tags uit de invoer; leeg veld = geen tag; default = tag uit benamingsverschil
+    const tagsByIngredient = {};
+    Object.keys(mergeTagDrafts).forEach((k) => {
+      tagsByIngredient[k] = String(mergeTagDrafts[k] || "").split(/[,;]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    });
     let res;
     try {
-      res = PN.mergeProducts({ products, recipes: pnRecipes, ids, kanjerId: mergeKanjerId });
+      res = PN.mergeProducts({ products, recipes: pnRecipes, ids, kanjerId: mergeKanjerId, tagsByIngredient });
     } catch (e) {
       setPnToast({ msg: t("Samenvoegen geweigerd: {fout}", { fout: e && e.message ? e.message : String(e) }) });
       return;
     }
+    const kanjerId = res.kanjer.id;
     setProducts(res.products);
     setRecipes(pnRecipesToMain(res.recipes));
-    setUndoStack((u) => u.concat([res.undo]));
+    // voorraad/extra-koppelingen gaan mee naar de kanjer (anders degraderen ze tot vrije tekst)
+    setStock((st) => st.map((s) => (ids.includes(s.pid) ? { ...s, pid: kanjerId, name: res.kanjer.name } : s)));
+    setExtraItems((xs) => xs.map((x) => (ids.includes(x.pid) ? { ...x, pid: kanjerId, name: res.kanjer.name } : x)));
+    setUndoStack((u) => u.concat([{ ...res.undo, stockBefore: stock, extraItemsBefore: extraItems }]));
     setMergeGroup(null);
+    setMergeTagDrafts({});
+    clearMergeSelect();
     setPnToast({ msg: t("Samengevoegd naar \u201c{naam}\u201d", { naam: res.kanjer.name }), canUndo: true });
   }
   function undoMerge() {
@@ -765,7 +825,94 @@ function useAppStore() {
     if (!u) { setPnToast({ msg: "Undo niet meer beschikbaar (sessie voorbij) \u2014 merge is permanent" }); return; }
     setProducts(u.productsBefore);
     setRecipes(pnRecipesToMain(u.recipesBefore));
+    if (u.stockBefore) setStock(u.stockBefore);
+    if (u.extraItemsBefore) setExtraItems(u.extraItemsBefore);
     setPnToast(null);
+  }
+  // ---- splitsen (issue #80): product -> aparte producten met EN- of OF-relatie, naam per onderdeel aanpasbaar ----
+  function openSplit(pid) {
+    const p = prodById[pid];
+    if (!p || !PN) return;
+    setSplitFor(pid);
+    setSplitParts(PN.suggestSplitParts(p.name).map((n) => ({ name: n })));
+    setSplitRelation("or");
+  }
+  function setSplitPart(i, name) { setSplitParts((ps) => ps.map((p, j) => (j === i ? { ...p, name } : p))); }
+  function addSplitPart() { setSplitParts((ps) => ps.concat([{ name: "" }])); }
+  function removeSplitPart(i) { setSplitParts((ps) => ps.filter((_, j) => j !== i)); }
+  function splitNamesValid() {
+    return [...new Set(splitParts.map((p) => p.name.trim()).filter(Boolean))].length >= 2;
+  }
+  function doSplit() {
+    if (!PN || !splitFor || !splitNamesValid()) return;
+    const pnRecipes = pnRecipesFromMain(recipes);
+    let res;
+    try {
+      res = PN.splitProduct({
+        products,
+        recipes: pnRecipes,
+        id: splitFor,
+        parts: splitParts,
+        relation: splitRelation,
+        resolveExisting: (nm) => products.find((p) => p.id !== splitFor && productKey(p.name) === productKey(nm)) || null,
+        makeId: () => newId("p"),
+      });
+    } catch (e) {
+      setPnToast({ msg: t("Splitsen geweigerd: {fout}", { fout: e && e.message ? e.message : String(e) }) });
+      return;
+    }
+    const first = res.parts[0];
+    setProducts(res.products);
+    setRecipes(pnRecipesToMain(res.recipes));
+    setStock((st) => st.map((s) => (s.pid === splitFor ? { ...s, pid: first.id, name: first.name } : s)));
+    setExtraItems((xs) => xs.map((x) => (x.pid === splitFor ? { ...x, pid: first.id, name: first.name } : x)));
+    setUndoStack((u) => u.concat([{ ...res.undo, stockBefore: stock, extraItemsBefore: extraItems }]));
+    setSplitFor(null);
+    setSplitParts([]);
+    setOpenProd(null);
+    setProdEdit(null);
+    setPnToast({ msg: t("Gesplitst in {n} producten", { n: res.parts.length }), canUndo: true });
+  }
+  // ---- of-relaties bij een recept (issue #80): 1 tag met duidelijke scheiding, bijv. "bulgur of rijst" ----
+  function setOrDraft(key, val) { setOrDrafts((d) => ({ ...d, [key]: val })); }
+  function addIngOr(rid, idx, altText) {
+    if (!PN) return;
+    const alt = String(altText || "").trim();
+    if (!alt) return;
+    setRecipes((rs) => rs.map((r) => {
+      if (r.id !== rid) return r;
+      return {
+        ...r,
+        ingredients: (r.ingredients || []).map((ing, j) => {
+          if (j !== idx || typeof ing !== "object" || !ing) return ing;
+          const p = ing.pid ? prodById[ing.pid] : null;
+          const main = p ? p.name : ing.name || "";
+          const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
+          const tag = PN.addOrAlternative(existing, main, alt);
+          const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
+          if (tag) tags.push(tag);
+          return { ...ing, tags };
+        }),
+      };
+    }));
+  }
+  function setNewIngOr(idx, altText) {
+    if (!PN) return;
+    const alt = String(altText || "").trim();
+    if (!alt) return;
+    setNewRecipe((nr) => ({
+      ...nr,
+      ingredients: (nr.ingredients || []).map((ing, j) => {
+        if (j !== idx || typeof ing !== "object" || !ing) return ing;
+        const p = ing.pid ? prodById[ing.pid] : null;
+        const main = p ? p.name : ing.name || "";
+        const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
+        const tag = PN.addOrAlternative(existing, main, alt);
+        const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
+        if (tag) tags.push(tag);
+        return { ...ing, tags };
+      }),
+    }));
   }
   function setIngTags(rid, idx, tags) {
     const norm = [...new Set((tags || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
@@ -1651,7 +1798,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addSheetOpen, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeGroup, mergeKanjerId, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openMergeGroup, openOffDetail, openOffLink, openProd, openProdCard, openRecipe, openSuggest, otherDays, pickDishFoto, pnBadgeMap, pnDupGroups, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, hiddenChecked, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, isRowChecked, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offUnlink, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setHiddenChecked, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setShowChecked, setSortMenuOpen, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showChecked, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2289,7 +2436,6 @@ module.exports.default = {
   " (tik om te sluiten).": " (tik om te sluiten).",
   " d": " d",
   " dagen": " dagen",
-  " duplicaatgroep(en) gevonden": " duplicaatgroep(en) gevonden",
   " eters": " eters",
   " producten · A–Z": " producten · A–Z",
   " van ": " van ",
@@ -2311,7 +2457,6 @@ module.exports.default = {
   "7 dagen": "7 dagen",
   ": hier \"": ": hier \"",
   "Aantal": "Aantal",
-  "Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven": "Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven",
   "Aantal eters": "Aantal eters",
   "Aantal eters deze dag": "Aantal eters deze dag",
   "Aantal keer gebruikt": "Aantal keer gebruikt",
@@ -2386,7 +2531,6 @@ module.exports.default = {
   "Instellingen per huishouden": "Instellingen per huishouden",
   "Instellingen · vinkjes · verwijderingen": "Instellingen · vinkjes · verwijderingen",
   "Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.": "Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.",
-  "Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld.": "Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld.",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen → 🛵 Afhaalmaaltijden):": "Kies een bestelsite (opent in browser; te beheren via Instellingen → 🛵 Afhaalmaaltijden):",
   "Kies een dag deze week": "Kies een dag deze week",
   "Kies een datum": "Kies een datum",
@@ -2623,6 +2767,34 @@ module.exports.default = {
   "Eiwitten": "Eiwitten",
   "Zout": "Zout",
   "Geen voedingswaarden bekend bij Open Food Facts.": "Geen voedingswaarden bekend bij Open Food Facts.",
+  "☑ Selecteer": "☑ Selecteer",
+  "Producten zelf selecteren om samen te voegen": "Producten zelf selecteren om samen te voegen",
+  "Selecteer om samen te voegen": "Selecteer om samen te voegen",
+  "{n} geselecteerd": "{n} geselecteerd",
+  "Wis": "Wis",
+  "Tags per recept (voorgesteld uit de benaming — zelf aan te passen):": "Tags per recept (voorgesteld uit de benaming — zelf aan te passen):",
+  "tag(s)…": "tag(s)…",
+  "Tag(s) op dit ingrediënt na de merge — leeg = geen tag": "Tag(s) op dit ingrediënt na de merge — leeg = geen tag",
+  "Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten.": "Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten.",
+  "Product splitsen": "Product splitsen",
+  "Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen.": "Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen.",
+  "Te splitsen product:": "Te splitsen product:",
+  "Naam onderdeel…": "Naam onderdeel…",
+  "+ onderdeel toevoegen": "+ onderdeel toevoegen",
+  "Onderdeel verwijderen": "Onderdeel verwijderen",
+  "Relatie tussen de onderdelen:": "Relatie tussen de onderdelen:",
+  "OF — één van beide (één tag met alle opties)": "OF — één van beide (één tag met alle opties)",
+  "EN — beide nodig (aparte ingrediënt-rijen)": "EN — beide nodig (aparte ingrediënt-rijen)",
+  "Splitsen": "Splitsen",
+  "Splitsen…": "Splitsen…",
+  "Product splitsen in aparte producten met een EN- of OF-relatie": "Product splitsen in aparte producten met een EN- of OF-relatie",
+  "Splitsen geweigerd: {fout}": "Splitsen geweigerd: {fout}",
+  "Gesplitst in {n} producten": "Gesplitst in {n} producten",
+  "Of-relatie (één van deze producten) — klik om te verwijderen": "Of-relatie (één van deze producten) — klik om te verwijderen",
+  "of …": "of …",
+  "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere",
+  "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)",
+  "of +": "of +",
 };
 
 },
@@ -2639,7 +2811,6 @@ module.exports.default = {
   " \\u2014 niets nieuws in het bestand": " — nothing new in the file",
   " d": " d",
   " dagen": " days",
-  " duplicaatgroep(en) gevonden": " duplicate group(s) found",
   " eters": " eaters",
   " producten \\u00b7 A\\u2013Z": " products · A–Z",
   " producten · A–Z": " products · A–Z",
@@ -2664,8 +2835,6 @@ module.exports.default = {
   "7 dagen": "7 days",
   ": hier \"": ": here \"",
   "Aantal": "Amount",
-  "Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven": "Number of duplicates in the catalog — merge via the notification above",
-  "Aantal duplicaten in de catalogus — samenvoegen via de melding hierboven": "Number of duplicates in the catalog — merge via the notification above",
   "Aantal eters": "Number of eaters",
   "Aantal eters deze dag": "Number of eaters this day",
   "Aantal keer gebruikt": "Times used",
@@ -2760,7 +2929,6 @@ module.exports.default = {
   "Instellingen per huishouden": "Settings per household",
   "Instellingen · vinkjes · verwijderingen": "Settings · checkboxes · deletions",
   "Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.": "Is the current stock lower than desired? Then the product is automatically on the shopping list.",
-  "Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld.": "Choose the keeper (the product that is retained). Recipe links move to the keeper; variants from the name are suggested as per-recipe tags.",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen \\u2192 🛵 Afhaalmaaltijden):": "Choose an order site (opens in browser; manage via Settings → 🛵 Takeaway):",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen → 🛵 Afhaalmaaltijden):": "Choose an order site (opens in browser; manage via Settings → 🛵 Takeaway):",
   "Kies een dag deze week": "Choose a day this week",
@@ -3049,6 +3217,34 @@ module.exports.default = {
   "Eiwitten": "Protein",
   "Zout": "Salt",
   "Geen voedingswaarden bekend bij Open Food Facts.": "No nutrition facts known at Open Food Facts.",
+  "☑ Selecteer": "☑ Select",
+  "Producten zelf selecteren om samen te voegen": "Select products yourself to merge",
+  "Selecteer om samen te voegen": "Select to merge",
+  "{n} geselecteerd": "{n} selected",
+  "Wis": "Clear",
+  "Tags per recept (voorgesteld uit de benaming — zelf aan te passen):": "Tags per recipe (suggested from the name — adjustable):",
+  "tag(s)…": "tag(s)…",
+  "Tag(s) op dit ingrediënt na de merge — leeg = geen tag": "Tag(s) on this ingredient after the merge — empty = no tag",
+  "Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten.": "Choose the keeper (the product that is retained). Recipe, stock and extra links move to the keeper. Per recipe you set the tag(s) — suggested from the name difference, editable or left empty.",
+  "Product splitsen": "Split product",
+  "Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen.": "Turn this product into separate products. OR: one tag with all options in each recipe (e.g. \"bulgur or rice\"). AND: separate ingredient rows per part. The name can be adjusted per part.",
+  "Te splitsen product:": "Product to split:",
+  "Naam onderdeel…": "Part name…",
+  "+ onderdeel toevoegen": "+ add part",
+  "Onderdeel verwijderen": "Remove part",
+  "Relatie tussen de onderdelen:": "Relation between the parts:",
+  "OF — één van beide (één tag met alle opties)": "OR — either one (one tag with all options)",
+  "EN — beide nodig (aparte ingrediënt-rijen)": "AND — both needed (separate ingredient rows)",
+  "Splitsen": "Split",
+  "Splitsen…": "Split…",
+  "Product splitsen in aparte producten met een EN- of OF-relatie": "Split product into separate products with an AND or OR relation",
+  "Splitsen geweigerd: {fout}": "Split refused: {fout}",
+  "Gesplitst in {n} producten": "Split into {n} products",
+  "Of-relatie (één van deze producten) — klik om te verwijderen": "OR relation (one of these products) — click to remove",
+  "of …": "or …",
+  "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "OR alternative(s) — e.g. rice (with bulgur), or 'rice, couscous' for multiple",
+  "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Add OR alternative — becomes 1 tag with all options (e.g. bulgur or rice)",
+  "of +": "or +",
 };
 
 },
@@ -3065,7 +3261,6 @@ module.exports.default = {
   " \\u2014 niets nieuws in het bestand": " — rien de nouveau dans le fichier",
   " d": " j",
   " dagen": " jours",
-  " duplicaatgroep(en) gevonden": " groupe(s) de doublons trouvé(s)",
   " eters": " convives",
   " producten \\u00b7 A\\u2013Z": " produits · A–Z",
   " producten · A–Z": " produits · A–Z",
@@ -3090,8 +3285,6 @@ module.exports.default = {
   "7 dagen": "7 jours",
   ": hier \"": ": ici \"",
   "Aantal": "Quantité",
-  "Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven": "Nombre de doublons dans le catalogue — fusionnez via la notification ci-dessus",
-  "Aantal duplicaten in de catalogus — samenvoegen via de melding hierboven": "Nombre de doublons dans le catalogue — fusionnez via la notification ci-dessus",
   "Aantal eters": "Nombre de convives",
   "Aantal eters deze dag": "Convives ce jour",
   "Aantal keer gebruikt": "Fois utilisé",
@@ -3186,7 +3379,6 @@ module.exports.default = {
   "Instellingen per huishouden": "Paramètres par ménage",
   "Instellingen · vinkjes · verwijderingen": "Réglages · cases · suppressions",
   "Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.": "Le stock actuel est-il inférieur au souhaité ? Alors le produit est automatiquement sur la liste de courses.",
-  "Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld.": "Choisissez le gardien (le produit conservé). Les liens de recettes sont transférés vers le gardien ; les variantes du nom sont proposées comme étiquettes par recette.",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen \\u2192 🛵 Afhaalmaaltijden):": "Choisissez un site de commande (s'ouvre dans le navigateur ; gérez via Réglages → 🛵 Plats à emporter) :",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen → 🛵 Afhaalmaaltijden):": "Choisissez un site de commande (s'ouvre dans le navigateur ; gérez via Réglages → 🛵 Plats à emporter) :",
   "Kies een dag deze week": "Choisissez un jour cette semaine",
@@ -3475,6 +3667,34 @@ module.exports.default = {
   "Eiwitten": "Protéines",
   "Zout": "Sel",
   "Geen voedingswaarden bekend bij Open Food Facts.": "Aucune valeur nutritionnelle connue sur Open Food Facts.",
+  "☑ Selecteer": "☑ Sélectionner",
+  "Producten zelf selecteren om samen te voegen": "Sélectionner soi-même les produits à fusionner",
+  "Selecteer om samen te voegen": "Sélectionner pour fusionner",
+  "{n} geselecteerd": "{n} sélectionné(s)",
+  "Wis": "Effacer",
+  "Tags per recept (voorgesteld uit de benaming — zelf aan te passen):": "Étiquettes par recette (proposées d'après le nom — modifiables) :",
+  "tag(s)…": "étiquette(s)…",
+  "Tag(s) op dit ingrediënt na de merge — leeg = geen tag": "Étiquette(s) sur cet ingrédient après la fusion — vide = aucune étiquette",
+  "Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten.": "Choisissez le produit conservé. Les liens recettes, stock et extras vont vers ce produit. Par recette, vous définissez la ou les étiquettes — proposées d'après la différence de nom, modifiables ou laissées vides.",
+  "Product splitsen": "Scinder le produit",
+  "Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen.": "Transforme ce produit en produits séparés. OU : une étiquette avec toutes les options dans chaque recette (p. ex. \"boulgour ou riz\"). ET : lignes d'ingrédients séparées par partie. Le nom est modifiable par partie.",
+  "Te splitsen product:": "Produit à scinder :",
+  "Naam onderdeel…": "Nom de la partie…",
+  "+ onderdeel toevoegen": "+ ajouter une partie",
+  "Onderdeel verwijderen": "Supprimer la partie",
+  "Relatie tussen de onderdelen:": "Relation entre les parties :",
+  "OF — één van beide (één tag met alle opties)": "OU — l'un ou l'autre (une étiquette avec toutes les options)",
+  "EN — beide nodig (aparte ingrediënt-rijen)": "ET — les deux requis (lignes d'ingrédients séparées)",
+  "Splitsen": "Scinder",
+  "Splitsen…": "Scission…",
+  "Product splitsen in aparte producten met een EN- of OF-relatie": "Scinder le produit en produits séparés avec une relation ET ou OU",
+  "Splitsen geweigerd: {fout}": "Scission refusée : {fout}",
+  "Gesplitst in {n} producten": "Scindé en {n} produits",
+  "Of-relatie (één van deze producten) — klik om te verwijderen": "Relation OU (l'un de ces produits) — cliquez pour supprimer",
+  "of …": "ou …",
+  "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Alternative(s) OU — p. ex. riz (avec le boulgour), ou 'riz, couscous' pour plusieurs",
+  "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Ajouter une alternative OU — devient 1 étiquette avec toutes les options (p. ex. boulgour ou riz)",
+  "of +": "ou +",
 };
 
 },
@@ -3491,7 +3711,6 @@ module.exports.default = {
   " \\u2014 niets nieuws in het bestand": " — nichts Neues in der Datei",
   " d": " T",
   " dagen": " Tage",
-  " duplicaatgroep(en) gevonden": " Duplikatgruppe(n) gefunden",
   " eters": " Personen",
   " producten \\u00b7 A\\u2013Z": " Produkte · A–Z",
   " producten · A–Z": " Produkte · A–Z",
@@ -3516,8 +3735,6 @@ module.exports.default = {
   "7 dagen": "7 Tage",
   ": hier \"": ": hier \"",
   "Aantal": "Anzahl",
-  "Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven": "Anzahl Duplikate im Katalog — über die Meldung oben zusammenführen",
-  "Aantal duplicaten in de catalogus — samenvoegen via de melding hierboven": "Anzahl Duplikate im Katalog — über die Meldung oben zusammenführen",
   "Aantal eters": "Anzahl Personen",
   "Aantal eters deze dag": "Personen an diesem Tag",
   "Aantal keer gebruikt": "Mal verwendet",
@@ -3612,7 +3829,6 @@ module.exports.default = {
   "Instellingen per huishouden": "Einstellungen pro Haushalt",
   "Instellingen · vinkjes · verwijderingen": "Einstellungen · Häkchen · Löschungen",
   "Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.": "Ist der aktuelle Bestand niedriger als gewünscht? Dann steht das Produkt automatisch auf der Einkaufsliste.",
-  "Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld.": "Wähle den Keeper (das Produkt, das bleibt). Rezept-Verknüpfungen gehen auf den Keeper über; Varianten aus dem Namen werden als Pro-Rezept-Tag vorgeschlagen.",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen \\u2192 🛵 Afhaalmaaltijden):": "Bestellseite wählen (öffnet im Browser; verwalten über Einstellungen → 🛵 Zum Mitnehmen):",
   "Kies een bestelsite (opent in browser; te beheren via Instellingen → 🛵 Afhaalmaaltijden):": "Bestellseite wählen (öffnet im Browser; verwalten über Einstellungen → 🛵 Zum Mitnehmen):",
   "Kies een dag deze week": "Wähle einen Tag diese Woche",
@@ -3901,6 +4117,34 @@ module.exports.default = {
   "Eiwitten": "Eiweiß",
   "Zout": "Salz",
   "Geen voedingswaarden bekend bij Open Food Facts.": "Keine Nährwerte bei Open Food Facts bekannt.",
+  "☑ Selecteer": "☑ Auswählen",
+  "Producten zelf selecteren om samen te voegen": "Produkte selbst zum Zusammenführen auswählen",
+  "Selecteer om samen te voegen": "Zum Zusammenführen auswählen",
+  "{n} geselecteerd": "{n} ausgewählt",
+  "Wis": "Leeren",
+  "Tags per recept (voorgesteld uit de benaming — zelf aan te passen):": "Tags pro Rezept (aus dem Namen vorgeschlagen — anpassbar):",
+  "tag(s)…": "Tag(s)…",
+  "Tag(s) op dit ingrediënt na de merge — leeg = geen tag": "Tag(s) für diese Zutat nach dem Merge — leer = kein Tag",
+  "Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten.": "Wähle das bleibende Produkt. Rezept-, Vorrats- und Extra-Verknüpfungen gehen auf dieses Produkt über. Pro Rezept legst du die Tag(s) fest — aus dem Namensunterschied vorgeschlagen, anpassbar oder leer lassen.",
+  "Product splitsen": "Produkt teilen",
+  "Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen.": "Macht aus diesem Produkt separate Produkte. ODER: ein Tag mit allen Optionen im Rezept (z. B. \"Bulgur oder Reis\"). UND: separate Zutaten-Zeilen pro Teil. Der Name ist pro Teil anpassbar.",
+  "Te splitsen product:": "Zu teilendes Produkt:",
+  "Naam onderdeel…": "Name des Teils…",
+  "+ onderdeel toevoegen": "+ Teil hinzufügen",
+  "Onderdeel verwijderen": "Teil entfernen",
+  "Relatie tussen de onderdelen:": "Beziehung zwischen den Teilen:",
+  "OF — één van beide (één tag met alle opties)": "ODER — eines von beiden (ein Tag mit allen Optionen)",
+  "EN — beide nodig (aparte ingrediënt-rijen)": "UND — beide nötig (separate Zutaten-Zeilen)",
+  "Splitsen": "Teilen",
+  "Splitsen…": "Teilen…",
+  "Product splitsen in aparte producten met een EN- of OF-relatie": "Produkt in separate Produkte mit UND- oder ODER-Beziehung teilen",
+  "Splitsen geweigerd: {fout}": "Teilen verweigert: {fout}",
+  "Gesplitst in {n} producten": "In {n} Produkte geteilt",
+  "Of-relatie (één van deze producten) — klik om te verwijderen": "ODER-Beziehung (eines dieser Produkte) — klicken zum Entfernen",
+  "of …": "oder …",
+  "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "ODER-Alternative(n) — z. B. Reis (zu Bulgur), oder 'Reis, Couscous' für mehrere",
+  "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "ODER-Alternative hinzufügen — wird 1 Tag mit allen Optionen (z. B. Bulgur oder Reis)",
+  "of +": "oder +",
 };
 
 },
@@ -4271,6 +4515,8 @@ const __imp0 = require("../domain/catalog.js");
 const { UNITS, UNIT_GROUP, ingUnit, matchProducts } = __imp0;
 const __imp1 = require("../i18n/index.js");
 const { t } = __imp1;
+const __imp2 = require("../lib/externals.js");
+const { PN } = __imp2;
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -4296,7 +4542,7 @@ function highlightMatch(name, q) {
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.
 
 function createSharedViews(ctx) {
-  const { activeIngSuggest, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngUnit, setNewRecipe, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
+  const { activeIngSuggest, addIngOr, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, openSplit, orDrafts, orOpen, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngOr, setNewIngUnit, setNewRecipe, setOrDraft, setOrOpen, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderProductCard = (rowKey) => {
@@ -4312,7 +4558,7 @@ function createSharedViews(ctx) {
             /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold" }, t("EAN {ean}", { ean: p.ean })), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 rounded-full", "onClick": () => openOffDetail(p.id) }, t("Productgegevens")))
           ) : (
             /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", { "className": "text-[10px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full font-semibold" }, t("geen EAN gekoppeld")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "mt-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1.5 rounded-full", "onClick": () => openOffLink(p.id) }, t("EAN koppelen / zoeken"))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, t("Via Open Food Facts: EAN scannen/invoeren of op naam zoeken.")), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400" }, t("Merkloze basisproducten (bv. bloemkool): zoek op productnaam.")))
-          )), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-2" }, usageCount(p.id), __t("× gebruikt (recepten, voorraad, extra)")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-2" }, /*#__PURE__*/React.createElement("button", { "className": "flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded-lg", "onClick": saveProductEdit }, __t("Opslaan")), /*#__PURE__*/React.createElement("button", { "className": "text-xs text-red-500 px-2", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, __t("Verwijderen"))))
+          )), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-2" }, usageCount(p.id), __t("× gebruikt (recepten, voorraad, extra)")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-2" }, /*#__PURE__*/React.createElement("button", { "className": "flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-1.5 rounded-lg", "onClick": saveProductEdit }, __t("Opslaan")), /*#__PURE__*/React.createElement("button", { "className": "text-xs text-stone-500 px-2", "title": __t("Product splitsen in aparte producten met een EN- of OF-relatie"), "onClick": () => openSplit(p.id) }, __t("Splitsen…")), /*#__PURE__*/React.createElement("button", { "className": "text-xs text-red-500 px-2", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, __t("Verwijderen"))))
     );
   };
 
@@ -4353,8 +4599,15 @@ function createSharedViews(ctx) {
               )))
           )), typeof ing === "object" && ing && Array.isArray(ing.tags) && ing.tags.length > 0 && (
           /*#__PURE__*/React.createElement("span", { "className": "shrink-0 flex gap-1" }, ing.tags.map((tg) => (
-              /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": __t("Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen"), "onClick": () => setIngTags(rid, idx, ing.tags.filter((x) => x !== tg)) }, tg)
+              /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen", "onClick": () => setIngTags(rid, idx, ing.tags.filter((x) => x !== tg)) }, tg)
             )))
+        ), orOpen === key ? (
+          /*#__PURE__*/React.createElement("input", { "className": "border rounded-lg px-1 py-1.5 text-xs shrink-0", "style": { width: "6rem" }, "value": orDrafts[key] || "", "placeholder": __t("of …"), "title": __t("Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"), "onChange": (e) => setOrDraft(key, e.target.value), "onKeyDown": (e) => {
+              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
+              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
+            }, "onBlur": () => { if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); } })
+        ) : (
+          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": __t("Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)"), "onClick": () => setOrOpen(key) }, __t("of +"))
         ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setRecipes((rs) => rs.map((r) => (r.id !== rid ? r : { ...r, ingredients: (r.ingredients || []).filter((_, j) => j !== idx) }))) }, "✕"))
     );
   };
@@ -4392,7 +4645,18 @@ function createSharedViews(ctx) {
             /*#__PURE__*/React.createElement("div", { "className": "suggest-list" }, sugg.map((s2, si) => (
                 /*#__PURE__*/React.createElement("div", { "key": s2.id, "className": `suggest-item${si === activeIngSuggest ? " active" : ""}`, "onMouseDown": (e) => { e.preventDefault(); selectNewIngProduct(idx, s2); } }, /*#__PURE__*/React.createElement("span", null, highlightMatch(s2.name, q)), /*#__PURE__*/React.createElement("span", { "className": "text-[10px] text-stone-400 shrink-0" }, s2.cat, s2.unit ? ` · ${s2.unit}` : ""))
               )))
-          )), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).filter((_, j) => j !== idx) })) }, "✕"))
+          )), ing && typeof ing === "object" && Array.isArray(ing.tags) && ing.tags.length > 0 && (
+          /*#__PURE__*/React.createElement("span", { "className": "shrink-0 flex gap-1" }, ing.tags.map((tg) => (
+              /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen", "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).map((x, j) => (j === idx && x && typeof x === "object" ? { ...x, tags: (x.tags || []).filter((t2) => t2 !== tg) } : x)) })) }, tg)
+            )))
+        ), orOpen === key ? (
+          /*#__PURE__*/React.createElement("input", { "className": "border rounded-lg px-1 py-1.5 text-xs shrink-0", "style": { width: "6rem" }, "value": orDrafts[key] || "", "placeholder": __t("of …"), "title": __t("Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"), "onChange": (e) => setOrDraft(key, e.target.value), "onKeyDown": (e) => {
+              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
+              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
+            }, "onBlur": () => { if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); } })
+        ) : (
+          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": __t("Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)"), "onClick": () => setOrOpen(key) }, __t("of +"))
+        ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).filter((_, j) => j !== idx) })) }, "✕"))
     );
   };
 
@@ -5002,7 +5266,7 @@ const { THEMES } = __imp2;
 
 function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { applyImportReview, catFilters, catOpen, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeGroup, mergeKanjerId, openMergeGroup, openProdCard, pnBadgeMap, pnDupGroups, prodQuery, products, recipes, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergeKanjerId, setProdQuery, setShareToast, settings, shareToast, shopCats, stock, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -5053,32 +5317,53 @@ function createSettingsTab(ctx) {
           /*#__PURE__*/React.createElement("div", { "key": mi, "className": "flex gap-2 mb-2" }, /*#__PURE__*/React.createElement("input", { "value": m.key, "onChange": (e) => updateMarket(mi, { key: e.target.value }), "placeholder": __t("sleutel…"), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm" }), /*#__PURE__*/React.createElement("input", { "value": m.label, "onChange": (e) => updateMarket(mi, { label: e.target.value }), "placeholder": __t("Naam…"), "className": "flex-1 border rounded-lg px-2 py-1.5 text-sm min-w-0" }), /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-1 text-[10px] text-stone-500 shrink-0 cursor-pointer", "title": __t("Standaard geselecteerd op de boodschappenlijst") }, /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": m.defaultShop !== false, "onChange": (e) => updateMarket(mi, { defaultShop: e.target.checked }), "className": "accent-emerald-600" }), __t("standaard")), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ markets: markets.filter((_, j) => j !== mi) }), "className": "text-stone-300 hover:text-red-500 text-sm px-1" }, "✕"))
         )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ markets: [...markets, { key: "winkel" + (markets.length + 1), label: "Nieuwe winkel", defaultShop: true }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Supermarkt toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2" }, /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Deelbestand maken (exporteren)"), "onClick": () => setDelenOpen("export") }, "📤"), /*#__PURE__*/React.createElement("label", { "className": "iconbtn cursor-pointer", "title": __t("Bestand overnemen (importeren)") }, "📥", /*#__PURE__*/React.createElement("input", { "type": "file", "accept": "application/json,.json", "className": "hidden", "onChange": (e) => { if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; } })), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Uitleg over delen via bestand"), "onClick": () => setDelenOpen("info") }, "ℹ️"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-1 flex items-center gap-1.5" }, __t("🛵 Afhaalmaaltijden (bestelsites)"), infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen."))), (settings.takeawayLinks || []).map((l, i) => (
           /*#__PURE__*/React.createElement("div", { "key": l.id, "className": "flex gap-2 mb-2" }, /*#__PURE__*/React.createElement("input", { "value": l.label, "onChange": (e) => updateTakeawayLink(i, { label: e.target.value }), "placeholder": __t("Naam…"), "className": "w-32 border rounded-lg px-2 py-1.5 text-sm" }), /*#__PURE__*/React.createElement("input", { "value": l.url, "onChange": (e) => updateTakeawayLink(i, { url: e.target.value }), "placeholder": __t("URL…"), "className": "flex-1 border rounded-lg px-2 py-1.5 text-sm min-w-0" }), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: (settings.takeawayLinks || []).filter((_, j) => j !== i) }), "className": "text-stone-300 hover:text-red-500 text-sm px-1", "title": __t("Bestelsite verwijderen") }, "✕"))
-        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: [...(settings.takeawayLinks || []), { id: "tl-" + Date.now().toString(36), label: "Nieuwe bestelsite", url: "" }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Bestelsite toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "flex-1 flex items-center gap-2 text-left", "onClick": () => setCatOpen((o) => !o), "title": __t("Productcatalogus in-/uitklappen") }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-medium" }, __t("📦 Productcatalogus")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, products.length), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-xs text-stone-400" }, catOpen ? "▾" : "▸")), infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten)."))), catOpen && (
-        /*#__PURE__*/React.createElement("div", null, pnDupGroups.length > 0 && (
-          /*#__PURE__*/React.createElement("div", { "className": "border border-amber-200 bg-amber-50 rounded-xl px-3 py-2 mb-2 text-xs" }, /*#__PURE__*/React.createElement("div", { "className": "font-semibold mb-1" }, pnDupGroups.length, __t(" duplicaatgroep(en) gevonden")), pnDupGroups.map((g) => (
-              /*#__PURE__*/React.createElement("div", { "key": g[0].id, "className": "flex items-center gap-2 py-0.5" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate" }, g.map((p) => p.name).join(" \u00b7 ")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => openMergeGroup(g) }, __t("Samenvoegen\\u2026")))
-            )))
-        ), /*#__PURE__*/React.createElement("div", { "className": "searchbar", "style": { boxShadow: "none" } }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": prodQuery, "placeholder": __t("Zoek product…"), "onChange": (e) => setProdQuery(e.target.value) }), prodQuery !== "" && (
+        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: [...(settings.takeawayLinks || []), { id: "tl-" + Date.now().toString(36), label: "Nieuwe bestelsite", url: "" }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Bestelsite toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "flex-1 flex items-center gap-2 text-left", "onClick": () => setCatOpen((o) => !o), "title": __t("Productcatalogus in-/uitklappen") }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-medium" }, __t("📦 Productcatalogus")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, products.length), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-xs text-stone-400" }, catOpen ? "▾" : "▸")), catOpen && (
+            /*#__PURE__*/React.createElement("button", { "type": "button", "className": `chip${mergePickMode ? " on" : ""}`, "title": __t("Producten zelf selecteren om samen te voegen"), "onClick": () => setMergePickMode((m) => !m) }, __t("☑ Selecteer"))
+          ), infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen; ✕ verwijdert het product uit de catalogus (koppelingen vallen terug op vrije tekst — handig bij typefouten)."))), catOpen && (
+        /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "searchbar", "style": { boxShadow: "none" } }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": prodQuery, "placeholder": __t("Zoek product…"), "onChange": (e) => setProdQuery(e.target.value) }), prodQuery !== "" && (
             /*#__PURE__*/React.createElement("button", { "className": "sicon", "title": __t("Zoekopdracht wissen"), "onClick": () => setProdQuery("") }, "✕")
           )), /*#__PURE__*/React.createElement("div", { "className": "filterrow" }, shopCats.map((c) => (
             /*#__PURE__*/React.createElement("button", { "key": c, "type": "button", "className": `chip${catFilters.includes(c) ? " on" : ""}`, "onClick": () => setCatFilters((f) => (f.includes(c) ? f.filter((x) => x !== c) : [...f, c])) }, c)
           ))), /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100 border border-stone-100 rounded-xl mt-2" }, filteredProducts.map((p) => (
-            /*#__PURE__*/React.createElement("div", { "key": p.id }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("cat-" + p.id, p.id) }, p.name)), /*#__PURE__*/React.createElement("span", { "className": "chip" }, p.cat), p.unit && /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Standaardeenheid") }, p.unit), pnBadgeMap[p.id] ? /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Aantal duplicaten in de catalogus \\u2014 samenvoegen via de melding hierboven") }, __t("\\u00d7"), pnBadgeMap[p.id]) : null, p.market && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(p.market)), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": __t("Aantal keer gebruikt") }, usageCount(p.id), __t("×")), /*#__PURE__*/React.createElement("button", { "className": "delbtn", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, "✕")), renderProductCard("cat-" + p.id))
+            /*#__PURE__*/React.createElement("div", { "key": p.id }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2" }, mergePickMode && (
+                  /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": mergeSelect.includes(p.id), "onChange": () => toggleMergeSelect(p.id), "title": __t("Selecteer om samen te voegen") })
+                ), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("cat-" + p.id, p.id) }, p.name)), /*#__PURE__*/React.createElement("span", { "className": "chip" }, p.cat), p.unit && /*#__PURE__*/React.createElement("span", { "className": "chip", "title": __t("Standaardeenheid") }, p.unit), p.market && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(p.market)), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": __t("Aantal keer gebruikt") }, usageCount(p.id), __t("×")), /*#__PURE__*/React.createElement("button", { "className": "delbtn", "title": __t("Uit catalogus verwijderen (koppelingen vallen terug op vrije tekst)"), "onClick": () => deleteProductCatalog(p.id) }, "✕")), renderProductCard("cat-" + p.id))
           )), filteredProducts.length === 0 && (
             /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Geen producten gevonden."))
-          )), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, filteredProducts.length, __t(" van "), products.length, __t(" producten · A–Z")))
+          )), mergePickMode && (
+          /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mt-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500" }, t("{n} geselecteerd", { n: mergeSelect.length })), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "disabled": mergeSelect.length < 2, "onClick": startMerge }, __t("Samenvoegen…")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": clearMergeSelect }, __t("Wis")))
+        ), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, filteredProducts.length, __t(" van "), products.length, __t(" producten · A–Z")))
         )))
   );
 
-  // issue #59: merge-sheet (kanjer kiezen + bevestigen)
+  // issue #80: merge-sheet (kanjer kiezen + per-recept tag-voorstellen bewerkbaar) + split-sheet
   const renderMergeSheet = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setMergeGroup(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold" }, __t("Producten samenvoegen")), infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-koppelingen gaan over naar de kanjer; varianten uit de benaming worden als per-recept tag voorgesteld."))), /*#__PURE__*/React.createElement("button", { "onClick": () => setMergeGroup(null), "className": "text-stone-400 px-1 text-lg leading-none" }, __t("\\u2715"))), mergeGroup && mergeGroup.map((p) => (
-            /*#__PURE__*/React.createElement("label", { "key": p.id, "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "kanjer", "checked": mergeKanjerId === p.id, "onChange": () => setMergeKanjerId(p.id) }), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate" }, p.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, usageCount(p.id), __t("\\u00d7")))
-          )), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-3" }, /*#__PURE__*/React.createElement("button", { "className": "btn-primary flex-1", "onClick": doMerge, "disabled": !mergeKanjerId }, __t("Samenvoegen")), /*#__PURE__*/React.createElement("button", { "className": "btn-ghost", "onClick": () => setMergeGroup(null) }, __t("Annuleren"))))))
+    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setMergeGroup(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold" }, __t("Producten samenvoegen")), infoBtn("merge", t("Kies de kanjer (het product dat behouden blijft). Recept-, voorraad- en extra-koppelingen gaan over naar de kanjer. Per recept stel je de tag(s) in — voorgesteld uit het benamingsverschil, zelf aan te passen of leeg te laten."))), /*#__PURE__*/React.createElement("button", { "onClick": () => setMergeGroup(null), "className": "text-stone-400 px-1 text-lg leading-none" }, __t("\\u2715"))), mergeGroup && mergeGroup.map((p) => (
+            /*#__PURE__*/React.createElement("label", { "key": p.id, "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "kanjer", "checked": mergeKanjerId === p.id, "onChange": () => chooseKanjer(p.id) }), /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate" }, p.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, usageCount(p.id), __t("\\u00d7")))
+          )), mergeGroup && mergeAffected().length > 0 && (
+            /*#__PURE__*/React.createElement("div", { "className": "mt-3" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs font-medium text-stone-500 mb-1" }, __t("Tags per recept (voorgesteld uit de benaming — zelf aan te passen):")), mergeAffected().map((a) => (
+                /*#__PURE__*/React.createElement("label", { "key": a.key, "className": "flex items-center gap-2 py-1 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 truncate", "title": a.recipeName + " — " + a.variantName }, a.recipeName, " · ", a.variantName), /*#__PURE__*/React.createElement("input", { "className": "w-32 border rounded-lg px-2 py-1 text-xs shrink-0", "value": mergeTagDrafts[a.key] ?? a.suggested.join(", "), "placeholder": __t("tag(s)…"), "title": __t("Tag(s) op dit ingrediënt na de merge — leeg = geen tag"), "onChange": (e) => setMergeTagDraft(a.key, e.target.value) }))
+              )))
+          ), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-3" }, /*#__PURE__*/React.createElement("button", { "className": "btn-primary flex-1", "onClick": doMerge, "disabled": !mergeKanjerId }, __t("Samenvoegen")), /*#__PURE__*/React.createElement("button", { "className": "btn-ghost", "onClick": () => setMergeGroup(null) }, __t("Annuleren"))))))
   );
 
 
-  return { renderDelenSheets, renderSettingsTab, renderMergeSheet };
+  // issue #80: split-sheet (onderdelen met per stuk aanpasbare naam + EN/OF-relatie)
+  const renderSplitSheet = () => {
+    if (!splitFor) return null;
+    const p = prodById[splitFor];
+    if (!p) return null;
+    const valid = [...new Set(splitParts.map((x) => x.name.trim()).filter(Boolean))].length >= 2;
+    return (
+      /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "backdrop", "onClick": () => setSplitFor(null) }), /*#__PURE__*/React.createElement("div", { "className": "sheet" }, /*#__PURE__*/React.createElement("div", { "className": "handle" }), /*#__PURE__*/React.createElement("div", { "className": "px-4 pb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-semibold" }, __t("Product splitsen")), infoBtn("split", t("Maak van dit product aparte producten. OF: bij elk recept één tag met alle opties (bijv. \"bulgur of rijst\"). EN: aparte ingrediënt-rijen per onderdeel. Per onderdeel is de naam aan te passen."))), /*#__PURE__*/React.createElement("button", { "onClick": () => setSplitFor(null), "className": "text-stone-400 px-1 text-lg leading-none" }, "✕")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-2" }, __t("Te splitsen product: "), /*#__PURE__*/React.createElement("span", { "className": "font-medium" }, p.name)), splitParts.map((pt, i) => (
+              /*#__PURE__*/React.createElement("div", { "key": i, "className": "flex items-center gap-2 py-0.5" }, /*#__PURE__*/React.createElement("input", { "className": "flex-1 min-w-0 border rounded-lg px-2 py-1.5 text-sm", "value": pt.name, "placeholder": __t("Naam onderdeel…"), "onChange": (e) => setSplitPart(i, e.target.value) }), splitParts.length > 2 && (
+                  /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Onderdeel verwijderen"), "onClick": () => removeSplitPart(i) }, "✕")
+                ))
+            )), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip mt-1", "onClick": addSplitPart }, __t("+ onderdeel toevoegen")), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-medium text-stone-500 mt-3 mb-1" }, __t("Relatie tussen de onderdelen:")), /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "splitrel", "checked": splitRelation === "or", "onChange": () => setSplitRelation("or") }), /*#__PURE__*/React.createElement("span", null, __t("OF — één van beide (één tag met alle opties)"))), /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-2 py-1 text-sm" }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "splitrel", "checked": splitRelation === "and", "onChange": () => setSplitRelation("and") }), /*#__PURE__*/React.createElement("span", null, __t("EN — beide nodig (aparte ingrediënt-rijen)"))), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-3" }, /*#__PURE__*/React.createElement("button", { "className": "btn-primary flex-1", "onClick": doSplit, "disabled": !valid }, __t("Splitsen")), /*#__PURE__*/React.createElement("button", { "className": "btn-ghost", "onClick": () => setSplitFor(null) }, __t("Annuleren"))))))
+    );
+  };
+
+  return { renderDelenSheets, renderSettingsTab, renderMergeSheet, renderSplitSheet };
 }
 
 exports.createSettingsTab = createSettingsTab;
