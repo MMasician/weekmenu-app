@@ -705,7 +705,8 @@ async function main() {
       checked: {},
     };
     const t = makeApp(seedI, { indexedDB: makeFakeIDB(), fetch: makeFakeFetch().f, URL: { createObjectURL: () => 'blob:ti', revokeObjectURL() {} } });
-    const imgOff = (tt) => tt.findAll((n) => n.type === 'img' && String(n.props.src || '').indexOf('images.openfoodfacts.org') !== -1).length;
+    // CodeQL-vriendelijk: host check via new URL (geen substring-check op de hele URL)
+    const imgOff = (tt) => tt.findAll((n) => n.type === 'img' && (() => { try { return new URL(String(n.props.src || '')).hostname === 'images.openfoodfacts.org'; } catch (e) { return false; } })()).length;
     // Catalogus in Instellingen
     openProductCard(t, 'appelstroop'); // schakelt naar Instellingen + opent kaart (catalogus klapt zo nodig uit)
     await tick(); await tick();
