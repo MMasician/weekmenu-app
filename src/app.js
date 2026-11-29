@@ -185,6 +185,16 @@ function useAppStore() {
   const [offDiag, setOffDiag] = useState([]); // #89: diagnoseresultaten in het OFF-sheet (sessie-only, niet gepersisteerd)
   const [offDiagOpen, setOffDiagOpen] = useState(false); // #89: diagnose-paneel open?
   const [offDiagBusy, setOffDiagBusy] = useState(false); // #89: er loopt een probe
+  // #91: bij een netwerkfout ("Failed to fetch"/"geen response") automatisch opnieuw proberen met
+  // oplopende wachttijd — de eerste cross-origin call vlak na openen van het sheet/app kan even
+  // falen (bv. net na een service-worker-update), terwijl dezelfde call later wel lukt (#89-diagnose)
+  const OFF_RETRY_DELAYS_MS = Array.isArray(/** @type {any} */ (globalThis).__OFF_RETRY_DELAYS_MS) ? /** @type {any} */ (globalThis).__OFF_RETRY_DELAYS_MS : [1200, 3500, 8000];
+  let offReqSeq = 0; // alleen de nieuwste zoek/lookup mag staat zetten; retries van verouderde requests stoppen
+  const waitMs = (ms) => new Promise((r) => (typeof setTimeout === "function" ? setTimeout(r, ms) : Promise.resolve().then(r)));
+  const isNetwerkFout = (err) => {
+    const m = err && err.message ? String(err.message) : String(err);
+    return (m === "Failed to fetch" || m === "geen response") && !(typeof navigator !== "undefined" && navigator.onLine === false);
+  };
 
   // ---- Delen via bestand (ADR-019): extra state ----
   // verwijderingsmarkeringen ("recipe:<id>" -> timestamp) zodat verwijderingen deelbaar zijn
@@ -501,7 +511,7 @@ function useAppStore() {
     }
     if (m === "Failed to fetch") {
       // #87: cross-origin call geblokkeerd door browser (CORS) of netwerk blokkeert het domein
-      return t("Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).", { fout: m });
+      return t("Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.", { fout: m });
     }
     return t("Ophalen mislukt (offline of rate limit): {fout}", { fout: m });
   }
@@ -512,20 +522,33 @@ function useAppStore() {
       setOffDraft((d) => ({ ...d, ean: code, results: [], error: t("Geen geldige EAN (8, 12 of 13 cijfers).") }));
       return;
     }
-    setOffDraft((d) => ({ ...d, ean: code, loading: true, error: null }));
-    try {
-      if (OFF.isRestrictedEan8(code)) {
-        // EAN-8 20-29 (restricted circulation, o.a. Lidl) is niet uniek: alle matches tonen ter desambiguatie
-        const results = await OFF.searchProducts(code);
-        setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results, restricted: true, error: results.length ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d)); // verouderd antwoord negeren
-      } else {
-        const prod = await OFF.lookupEan(code);
-        setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results: prod ? [prod] : [], restricted: false, error: prod ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d));
+    const mySeq = ++offReqSeq;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= OFF_RETRY_DELAYS_MS.length; attempt++) {
+      if (mySeq !== offReqSeq) return; // inmiddels een nieuwere request gestart
+      if (attempt > 0) {
+        setOffDraft((d) => (d.ean === code ? { ...d, loading: true, error: null } : d));
+        await waitMs(OFF_RETRY_DELAYS_MS[attempt - 1]); // #91: even wachten, dan opnieuw proberen
+        if (mySeq !== offReqSeq) return;
       }
-    } catch (err) {
-      setOffDiagOpen(true);
-      setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(err) } : d));
+      setOffDraft((d) => ({ ...d, ean: code, loading: true, error: null }));
+      try {
+        if (OFF.isRestrictedEan8(code)) {
+          // EAN-8 20-29 (restricted circulation, o.a. Lidl) is niet uniek: alle matches tonen ter desambiguatie
+          const results = await OFF.searchProducts(code);
+          setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results, restricted: true, error: results.length ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d)); // verouderd antwoord negeren
+        } else {
+          const prod = await OFF.lookupEan(code);
+          setOffDraft((d) => (d.ean === code ? { ...d, loading: false, results: prod ? [prod] : [], restricted: false, error: prod ? null : t("EAN {ean} niet gevonden bij Open Food Facts.", { ean: code }) } : d));
+        }
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
+      }
     }
+    setOffDiagOpen(true);
+    setOffDraft((d) => (d.ean === code ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
   }
   async function offSearch(q) {
     if (!OFF) return;
@@ -535,21 +558,34 @@ function useAppStore() {
       setOffDraft((d) => ({ ...d, results: [], error: null, loading: false }));
       return;
     }
-    setOffDraft((d) => ({ ...d, loading: true, error: null }));
-    try {
-      const results = await OFF.searchProducts(query);
-      setOffDraft((d) => {
-        if (d.q !== query) return d; // bij elke letter een request: alleen het nieuwste query-antwoord toepassen
-        // de naam werkt als filter: alleen treffers met de zoekterm in naam/merk; bij geen treffer de OFF-lijst tonen
-        const ql = query.toLowerCase();
-        const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""}`.toLowerCase().includes(ql));
-        const shown = gefilterd.length ? gefilterd : results;
-        return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
-      });
-    } catch (err) {
-      setOffDiagOpen(true);
-      setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(err) } : d));
+    const mySeq = ++offReqSeq;
+    let lastErr = null;
+    for (let attempt = 0; attempt <= OFF_RETRY_DELAYS_MS.length; attempt++) {
+      if (mySeq !== offReqSeq) return; // bij elke letter een nieuw request: alleen het nieuwste wordt toegepast
+      if (attempt > 0) {
+        setOffDraft((d) => (d.q === query ? { ...d, loading: true, error: null } : d));
+        await waitMs(OFF_RETRY_DELAYS_MS[attempt - 1]); // #91: even wachten, dan opnieuw proberen
+        if (mySeq !== offReqSeq) return;
+      }
+      setOffDraft((d) => ({ ...d, loading: true, error: null }));
+      try {
+        const results = await OFF.searchProducts(query);
+        setOffDraft((d) => {
+          if (d.q !== query) return d; // alleen het nieuwste query-antwoord toepassen
+          // de naam werkt als filter: alleen treffers met de zoekterm in naam/merk; bij geen treffer de OFF-lijst tonen
+          const ql = query.toLowerCase();
+          const gefilterd = results.filter((r) => `${r.fullName || ""} ${r.brand || ""}`.toLowerCase().includes(ql));
+          const shown = gefilterd.length ? gefilterd : results;
+          return { ...d, loading: false, results: shown, error: results.length ? null : t("Geen resultaten — probeer een andere term of voer de EAN in.") };
+        });
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (!isNetwerkFout(err)) break; // geen netwerkfout (bv. 429) -> niet retrien
+      }
     }
+    setOffDiagOpen(true);
+    setOffDraft((d) => (d.q === query ? { ...d, loading: false, error: offErrMsg(lastErr) } : d));
   }
   // #89: diagnose-probe draaien (testknop in het OFF-sheet); resultaat als logregel bovenaan de lijst
   async function runOffDiag(kind) {
@@ -557,12 +593,17 @@ function useAppStore() {
     setOffDiagBusy(true);
     try {
       const prod = offLinkFor ? products.find((p) => p.id === offLinkFor) : null;
-      const r = await OFF.runDiag(kind, { q: String(offDraft.q || (prod && prod.name) || "").trim(), imgUrl: prod && prod.offImageUrl });
+      const q = String(offDraft.q || (prod && prod.name) || "").trim();
+      // #91: foto-probes gebruiken een echte foto-URL (gekoppeld product of eerste zoekresultaat), geen test-URL
+      const imgUrl = (prod && prod.offImageUrl) || (offDraft.results && offDraft.results[0] && offDraft.results[0].imageUrl) || null;
+      const r = await OFF.runDiag(kind, { q, imgUrl });
       const probe = (OFF.DIAG_PROBES || []).find((p) => p.kind === kind);
       setOffDiag((list) => [
         { id: Date.now() + "-" + list.length, kind, label: probe ? probe.label : kind, ok: !!r.ok, status: r.status != null ? r.status : null, detail: String(r.detail || ""), at: new Date().toLocaleTimeString() },
         ...list,
       ].slice(0, 30));
+      // #91: een geslaagde search-probe ververst meteen de resultaten (wist evt. een oude foutmelding)
+      if (r.ok && (kind === "fetch-search" || kind === "fetch-bare") && q.length >= 2) void offSearch(q);
     } finally {
       setOffDiagBusy(false);
     }
@@ -2853,7 +2894,6 @@ module.exports.default = {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.",
   "Categorie van dit product": "Categorie van dit product",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).",
   "Diagnose tonen": "Diagnose tonen",
   "Diagnose verbergen": "Diagnose verbergen",
   "Test bezig…": "Test bezig…",
@@ -2868,6 +2908,7 @@ module.exports.default = {
   "<img>-tag laden": "<img>-tag laden",
   "fetch zelfde origin (manifest)": "fetch zelfde origin (manifest)",
   "Omgeving info": "Omgeving info",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.",
 };
 
 },
@@ -3320,7 +3361,6 @@ module.exports.default = {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is only reachable online; the rest of the app works offline.",
   "Categorie van dit product": "Category of this product",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Too many calls to Open Food Facts (rate limit) — please try again in a minute.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Network error (offline, CORS-blocked or domain blocked): {fout} — Open Food Facts is only reachable online and the browser must allow the cross-origin request (this does not work via file://: use a local web server or GitHub Pages/HTTPS).",
   "Diagnose tonen": "Show diagnostics",
   "Diagnose verbergen": "Hide diagnostics",
   "Test bezig…": "Running test…",
@@ -3335,6 +3375,7 @@ module.exports.default = {
   "<img>-tag laden": "load <img> tag",
   "fetch zelfde origin (manifest)": "fetch same origin (manifest)",
   "Omgeving info": "Environment info",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Network error calling Open Food Facts ({fout}): the request failed — temporary network problem, CORS-blocked or domain blocked. The app retries automatically. Running the app via file://? Use a local web server or GitHub Pages/HTTPS instead.",
 };
 
 },
@@ -3787,7 +3828,6 @@ module.exports.default = {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts n'est joignable qu'en ligne ; le reste de l'app fonctionne hors ligne.",
   "Categorie van dit product": "Catégorie de ce produit",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Trop d'appels vers Open Food Facts (limite de débit) — réessayez dans une minute.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Erreur réseau (hors ligne, CORS bloqué ou domaine bloqué) : {fout} — Open Food Facts n'est accessible qu'en ligne et le navigateur doit autoriser la requête cross-origin (ça ne fonctionne pas via file:// : utilisez un serveur web local ou GitHub Pages/HTTPS).",
   "Diagnose tonen": "Afficher le diagnostic",
   "Diagnose verbergen": "Masquer le diagnostic",
   "Test bezig…": "Test en cours…",
@@ -3802,6 +3842,7 @@ module.exports.default = {
   "<img>-tag laden": "charger la balise <img>",
   "fetch zelfde origin (manifest)": "fetch même origine (manifest)",
   "Omgeving info": "Infos environnement",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Erreur réseau lors de l'appel à Open Food Facts ({fout}) : la requête a échoué — problème réseau temporaire, CORS bloqué ou domaine bloqué. L'app réessaie automatiquement. L'app tourne via file:// ? Utilisez plutôt un serveur web local ou GitHub Pages/HTTPS.",
 };
 
 },
@@ -4254,7 +4295,6 @@ module.exports.default = {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts ist nur online erreichbar; der Rest der App funktioniert offline.",
   "Categorie van dit product": "Kategorie dieses Produkts",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Zu viele Anfragen an Open Food Facts (Rate-Limit) — versuche es in einer Minute erneut.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netzwerkfehler (offline, CORS blockiert oder Domain blockiert): {fout} — Open Food Facts ist nur online erreichbar und der Browser muss den Cross-Origin-Aufruf erlauben (über file:// funktioniert das nicht: nutze einen lokalen Webserver oder GitHub Pages/HTTPS).",
   "Diagnose tonen": "Diagnose anzeigen",
   "Diagnose verbergen": "Diagnose ausblenden",
   "Test bezig…": "Test läuft…",
@@ -4269,6 +4309,7 @@ module.exports.default = {
   "<img>-tag laden": "<img>-Tag laden",
   "fetch zelfde origin (manifest)": "fetch gleiche Origin (Manifest)",
   "Omgeving info": "Umgebungsinfos",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netzwerkfehler beim Aufruf von Open Food Facts ({fout}): die Anfrage ist fehlgeschlagen — vorübergehendes Netzwerkproblem, CORS blockiert oder Domain blockiert. Die App versucht es automatisch erneut. Läuft die App über file://? Nutze stattdessen einen lokalen Webserver oder GitHub Pages/HTTPS.",
 };
 
 },

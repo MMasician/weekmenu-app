@@ -369,7 +369,6 @@ export default {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.",
   "Categorie van dit product": "Categorie van dit product",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).",
   "Diagnose tonen": "Diagnose tonen",
   "Diagnose verbergen": "Diagnose verbergen",
   "Test bezig…": "Test bezig…",
@@ -384,4 +383,5 @@ export default {
   "<img>-tag laden": "<img>-tag laden",
   "fetch zelfde origin (manifest)": "fetch zelfde origin (manifest)",
   "Omgeving info": "Omgeving info",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.",
 };

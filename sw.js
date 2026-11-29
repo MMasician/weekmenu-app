@@ -1,6 +1,6 @@
 /* Service worker: cache-first app shell zodat de geinstalleerde app volledig offline werkt.
    Bij een nieuwe release CACHE_VERSION ophogen. */
-const CACHE_VERSION = "weekmenu-app-v32"; // #89: split-sheet sluitknoppen gefixt + OFF diagnose-paneel // #48-fix: cross-origin API-calls (Open Food Facts) niet meer uit de app-shell-cache bedienen; #87: OFF-fetch zonder User-Agent-header + expliciete 429/CORS-meldingen
+const CACHE_VERSION = "weekmenu-app-v33"; // #91: auto-retry bij OFF-netwerkfout + diagnose-foto-URL fix // #89: split-sheet sluitknoppen gefixt + OFF diagnose-paneel // #48-fix: cross-origin API-calls (Open Food Facts) niet meer uit de app-shell-cache bedienen; #87: OFF-fetch zonder User-Agent-header + expliciete 429/CORS-meldingen
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const APP_SHELL = [
   "./",

@@ -263,9 +263,11 @@ async function main() {
     check('#89: runDiag fetch-search bij "Failed to fetch" -> ok:false met de foutmelding', r.ok === false && /Failed to fetch/.test(r.detail));
     r = await OFF.runDiag('xhr-search', { q: 'appelstroop' });
     check('#89: runDiag xhr-search zonder XMLHttpRequest (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
+    r = await OFF.runDiag('fetch-img', { fetchImpl: ff.f, imgUrl: IMG });
+    check('#89/#91: runDiag fetch-img met echte foto-URL -> blob opgehaald met size', r.ok === true && /4321 bytes/.test(r.detail));
     r = await OFF.runDiag('fetch-img', { fetchImpl: ff.f });
-    check('#89: runDiag fetch-img -> blob opgehaald met size', r.ok === true && /4321 bytes/.test(r.detail));
-    r = await OFF.runDiag('img-tag', {});
+    check('#91: runDiag fetch-img zónder foto-URL -> ok:false met hint (geen 404-test-URL)', r.ok === false && /geen OFF-foto-URL/.test(r.detail));
+    r = await OFF.runDiag('img-tag', { imgUrl: IMG });
     check('#89: runDiag img-tag zonder Image (node) -> ok:false "niet beschikbaar"', r.ok === false && /niet beschikbaar/.test(r.detail));
     r = await OFF.runDiag('same-origin', { fetchImpl: async () => ({ ok: true, status: 200 }) });
     check('#89: runDiag same-origin -> ok met HTTP-status', r.ok === true && r.status === 200);
@@ -459,13 +461,15 @@ async function main() {
   }
   {
     const fFail = async () => { throw new Error('Failed to fetch'); };
-    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: fFail, URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: fFail, __OFF_RETRY_DELAYS_MS: [1, 1, 1], URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} } });
     openProductCard(t, 'appelstroop');
     t.btnByText('EAN koppelen / zoeken').props.onClick();
-    await tick(); await tick(); await tick(); await tick(); // auto-zoek -> Failed to fetch (bv. CORS-preflight geweigerd)
+    await tick(); await tick(); await tick(); await tick(); await tick(); await tick();
+    await new Promise((r) => setTimeout(r, 30)); // #91: retries (korte delays in test) afwachten
+    await tick(); await tick();
     const h = t.html();
-    check('#87 UI: "Failed to fetch" -> CORS/netwerk-melding met {fout} en hint (file:// / lokale webserver / GitHub Pages-HTTPS)', h.indexOf('Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): Failed to fetch') !== -1 && h.indexOf('GitHub Pages/HTTPS') !== -1);
-    check('#87 UI: bij "Failed to fetch" nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
+    check('#91 UI: "Failed to fetch" na automatische retries -> netwerkmelding met {fout} + retry-zin + GitHub Pages/HTTPS-hint', h.indexOf('Netwerkfout bij Open Food Facts (Failed to fetch)') !== -1 && h.indexOf('automatisch opnieuw') !== -1 && h.indexOf('GitHub Pages/HTTPS') !== -1);
+    check('#87/#91 UI: bij "Failed to fetch" nog steeds knop "Probeer opnieuw"', !!t.btnByText('Probeer opnieuw'));
   }
 
   // ================= 10c. #89: diagnose-paneel in het OFF-sheet (testknoppen + resultatlog) =================
@@ -504,6 +508,41 @@ async function main() {
     await tick(); await tick(); await tick();
     h = t.html();
     check('#89 UI: probe onder 429 -> FOUT-logregel met "rate-limit"', h.indexOf('FOUT') !== -1 && h.indexOf('rate-limit') !== -1);
+  }
+
+  // ================= 10d. #91: auto-retry bij netwerkfout — eerste call faalt, retry lukt =================
+  {
+    let n = 0;
+    const failOn = new Set([1, 3]); // call 1 = auto-zoek bij openen sheet, call 3 = EAN-lookup
+    const flaky = async (u) => {
+      n++;
+      if (failOn.has(n)) throw new Error('Failed to fetch');
+      const parts = urlParts(String(u));
+      if (parts.host === 'world.openfoodfacts.org' && parts.path === '/api/v2/search') {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ products: [PRODUCT_JSON.product] }), blob: async () => null };
+      }
+      if (parts.host === 'world.openfoodfacts.org' && parts.path.indexOf('/api/v2/product/') === 0) {
+        return { ok: true, status: 200, text: async () => JSON.stringify(PRODUCT_JSON), blob: async () => null };
+      }
+      return { ok: false, status: 404, text: async () => '', blob: async () => null };
+    };
+    const t = makeApp(SEED, { indexedDB: makeFakeIDB(), fetch: flaky, __OFF_RETRY_DELAYS_MS: [5, 5], URL: { createObjectURL: () => 'blob:r', revokeObjectURL() {} } });
+    openProductCard(t, 'appelstroop');
+    t.btnByText('EAN koppelen / zoeken').props.onClick();
+    await tick(); await tick();
+    await new Promise((r) => setTimeout(r, 40)); // retry (5 ms) afwachten
+    await tick(); await tick();
+    let h = t.html();
+    check('#91 UI: auto-zoek faalt eerst (Failed to fetch) -> retry lukt -> resultaten, géén foutmelding', h.indexOf('Jumbo Appelstroop 450 g') !== -1 && h.indexOf('Netwerkfout') === -1 && !!t.btnByText('Kies'));
+    const eanInput = t.inputByPlaceholder('EAN invoeren');
+    eanInput.props.onChange({ target: { value: '8718452304653' } });
+    const eanInput2 = t.inputByPlaceholder('EAN invoeren');
+    eanInput2.props.onKeyDown({ key: 'Enter', preventDefault() {} });
+    await tick();
+    await new Promise((r) => setTimeout(r, 40)); // retry van de lookup afwachten
+    await tick(); await tick(); await tick();
+    h = t.html();
+    check('#91 UI: EAN-lookup faalt eerst -> retry lukt -> resultaat met EAN, géén foutmelding', h.indexOf('EAN 8718452304653') !== -1 && h.indexOf('Netwerkfout') === -1);
   }
 
   // ================= 11. lokale cache: herladen = geen nieuwe API-call =================

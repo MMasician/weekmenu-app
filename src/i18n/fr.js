@@ -446,7 +446,6 @@ export default {
   "Open Food Facts is alleen online bereikbaar; de rest van de app werkt offline.": "Open Food Facts n'est joignable qu'en ligne ; le reste de l'app fonctionne hors ligne.",
   "Categorie van dit product": "Catégorie de ce produit",
   "Te veel aanroepen naar Open Food Facts (rate limit) — probeer het over een minuutje opnieuw.": "Trop d'appels vers Open Food Facts (limite de débit) — réessayez dans une minute.",
-  "Netwerkfout (offline, CORS-geblokkeerd of domein geblokkeerd): {fout} — Open Food Facts is alleen online bereikbaar en de browser moet de cross-origin aanroep toestaan (bij file:// werkt dat niet: gebruik een lokale webserver of GitHub Pages/HTTPS).": "Erreur réseau (hors ligne, CORS bloqué ou domaine bloqué) : {fout} — Open Food Facts n'est accessible qu'en ligne et le navigateur doit autoriser la requête cross-origin (ça ne fonctionne pas via file:// : utilisez un serveur web local ou GitHub Pages/HTTPS).",
   "Diagnose tonen": "Afficher le diagnostic",
   "Diagnose verbergen": "Masquer le diagnostic",
   "Test bezig…": "Test en cours…",
@@ -461,4 +460,5 @@ export default {
   "<img>-tag laden": "charger la balise <img>",
   "fetch zelfde origin (manifest)": "fetch même origine (manifest)",
   "Omgeving info": "Infos environnement",
+  "Netwerkfout bij Open Food Facts ({fout}): de aanroep is mislukt — tijdelijk netwerkprobleem, CORS-geblokkeerd of domein geblokkeerd. De app probeert het automatisch opnieuw. Draai je de app via file://? Gebruik dan een lokale webserver of GitHub Pages/HTTPS.": "Erreur réseau lors de l'appel à Open Food Facts ({fout}) : la requête a échoué — problème réseau temporaire, CORS bloqué ou domaine bloqué. L'app réessaie automatiquement. L'app tourne via file:// ? Utilisez plutôt un serveur web local ou GitHub Pages/HTTPS.",
 };
