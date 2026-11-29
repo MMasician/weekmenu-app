@@ -54,6 +54,37 @@
 3. Deel-pulldown: **A** compact of **B** met subteksten?
 4. Bevestig: boodschappenlijst plat; instellingen-secties ingeklapt; deel + taal als icoontjes rechts in titelbalk met pulldowns (incl. vlag-wissel).
 
+## Ronde 2 (feedback eigenaar, 2026-11-29) — nieuwe mocks als `r2-*` bestanden; ronde-1 mocks blijven staan ter referentie
+
+### Vastgelegd uit de feedback
+
+- **Componenten versie A** is de keuze (consistent met Instellingen versie A). Mock 22 (Weergave open), 23 (deelmenu A), 30 (boodschappenlijst plat), 11/12/14 (thema's strategie A) zijn **akkoord**.
+- **Thema-strategie A** (extra `--accent`/`--accent-soft` per thema; mock 13/strategie B dus niet gekozen).
+- **Instellingen ingeklapt versie A** akkoord; het ℹ️-icoon van de titel staat **rechts in de iconengroep** (niet over de tekst).
+- **Taalmenu met echte vlaggen** (inline SVG-vlaggen, want emoji-vlaggen renderen op sommige platformen als 2 letters, bijv. "NL" op Windows) — zie `r2-05`/`r2-06`.
+- **Weekmenu + Recepten**: gerechtfoto tonen indien beschikbaar; tags (vega/bereidingstijd) **alleen bij uitgeklapt**, niet in de lijst.
+- **Voorraad**: knoppen "Alles aangevuld" en "Standaardlijst terug" **verwijderen**; edit-knop zonder omlijning zolang niet getoggled.
+- **Thema-fixes**: donker — "vandaag"-kaart donkerder (geen lichtgroene kaart); kerstmis — achtergrond duidelijk rood→groen; sinterklaas — settings-icoon is een **mijter met geel kruis** (inline SVG), geen kerstman-🎅.
+- Themabenamingen worden bij implementatie mee vertaald via `t()` (i18n-sleutels).
+
+### Nieuwe mocks (ronde 2)
+
+- `r2-01-weekmenu-versie-A-volledig.svg` — weekmenu volledig in versie A: foto's per dag, geen tags in dagrijen.
+- `r2-02-recepten-versie-A-fotos-tags-alleen-bij-open.svg` — titelbalk met ℹ️/⏷ sorteer/⚙️ filter rechts (zoekbalk staat eronder, geen overlap); foto per recept; tags alleen in opengeklapte kaart.
+- `r2-03-voorraad-versie-A-zonder-knoppen-edit-zonder-omlijning.svg` — zonder de twee bottom-knoppen; edit-icoon borderless tenzij actief.
+- `r2-04-instellingen-ingeklapt-versie-A-info-rechts.svg` — ℹ️ rechts in de iconengroep [ℹ️][📤][vlag].
+- `r2-05-instellingen-taalmenu-svg-vlaggen.svg` — pulldown met inline SVG-vlaggen 🇳🇱🇬🇧🇫🇷🇩🇪 + vinkje; titelbalk toont NL-vlag als SVG.
+- `r2-06-instellingen-na-deutsch-svg-vlag.svg` — na keuze Deutsch: DE-vlag in titelbalk + GUI Duits.
+- `r2-07-themas-weekmenu-5-themas-strategie-A.svg` — alle 5 thema's in strategie A met bovenstaande fixes.
+- `r2-08-tabs-overzicht-versie-A-ronde-2.svg` — alle 4 content-tabs in versie A met alle ronde-2 feedback verwerkt.
+
+### Antwoorden op de verificatievragen
+
+- **Wordt bij implementatie rekening gehouden met de huidige code?** Ja: het is herstyling van de bestaande schermen — dezelfde JSX-structuur en dezelfde handlers/actions (bijv. `setDelenOpen("export"/"info")`, `importShareFile`, `updateSettings({ language })`); alleen classNames gaan naar de gedeelde componenten in `styles.css` en de nieuwe pulldowns/klaprijen. Er komen geen nieuwe knoppen bij; integendeel, twee worden verwijderd (zie boven).
+- **"Standaardlijst terug" in mock 01**: dat was een voorbeeld van een ghost-knop zoals die nu op de Voorraad-tab staat (`stockTab.jsx`); conform feedback staat hij niet meer in `r2-03`.
+- **Betekent keuze A dat dit de enige componenten zijn?** Ja: één vaste componentenset (titelbalk, klaprij, chip, tag, primary/ghost-knop, iconbtn, invoervelden) die op alle 5 tabs identiek is; alleen de inhoud per tab verschilt.
+- **Hoe ziet het weekmenu eruit?** Zie `r2-01` (volledig) en frame 1 van `r2-08`.
+
 ## Na akkoord (implementatie, aparte PR)
 
 - `styles.css`: titelbalk-/klaprij-/pulldown-componenten + (bij strategie A) `--accent`/`--accent-soft` per `[data-theme]`, of (strategie B) missende `emerald-*` overrides aanvullen.
