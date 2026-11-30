@@ -179,7 +179,7 @@ const baseSeed = () => ({
   t.findTab("Weekmenu").props.onClick();
   h = t.html();
   check("#82: na Verwerk update: vandaag \u2705 'in huis'", h.indexOf("\u2705") !== -1 && h.indexOf("Alle ingredi\u00ebnten van dit gerecht zijn in huis") !== -1);
-  t.findBtn((n) => JSON.stringify(n.children || []).indexOf("Kies een datum") !== -1).props.onClick();
+  t.findBtn((n) => n.props && String(n.props.title || "") === "Kies een datum").props.onClick();
   t.findBtn((n) => JSON.stringify(n.children || []).indexOf("Volgende week") !== -1).props.onClick();
   h = t.html();
   check("volgende week (morgen in scope, Melk niet verwerkt): \u2757 met title 'mist nog'", h.indexOf("\u2757") !== -1 && h.indexOf("mist nog") !== -1);
@@ -227,6 +227,9 @@ const baseSeed = () => ({
 {
   const t = make(baseSeed());
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: sectie 'Supermarkten' openen (initieel ingeklapt)
+  const smHead = t.findBtn((n) => String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Supermarkten") !== -1);
+  if (smHead) smHead.props.onClick();
   let h = t.html();
   check("Instellingen: geen 'Boodschappenmomenten'-sectie meer", h.indexOf("Boodschappenmomenten") === -1);
   check("Instellingen: 'Supermarkten' met per-winkel 'standaard'", h.indexOf("Supermarkten") !== -1 && h.indexOf("Standaard geselecteerd op de boodschappenlijst") !== -1);

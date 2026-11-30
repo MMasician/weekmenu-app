@@ -1,21 +1,19 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews } from "./components.jsx";
+import { createSharedViews, TitleBar } from "./components.jsx";
 import { matchProducts } from "../domain/catalog.js";
-import { DEFAULT_LOCATIONS, defaultStock } from "../domain/stock.js";
 import { highlightMatch } from "./components.jsx";
 import { t } from "../i18n/index.js";
 
 export function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-semibold text-stone-700">Locaties</span>
-        <span className="relative">
+      {TitleBar({ title: t("Voorraad"), icons: [
+        <span key="info" className="relative">
           <button
             className={`iconbtn${stockInfoOpen ? " on" : ""}`}
             title="Hoe werkt de voorraad?"
@@ -35,8 +33,8 @@ export function createStockTab(ctx) {
               </ul>
             </div>
           )}
-        </span>
-      </div>
+        </span>,
+      ] })}
 
       {stockLocations.map((loc) => {
         const items = productsOf(loc.id);
@@ -55,7 +53,7 @@ export function createStockTab(ctx) {
                 {items.length}
               </span>
               <button
-                className={`iconbtn${editing ? " on" : ""}`}
+                className={`iconbtn bare${editing ? " on" : ""}`}
                 title={editing ? "Gewenste hoeveelheden niet meer bewerken" : "Gewenste hoeveelheden in deze locatie bewerken"}
                 onClick={() => setEditLoc(editing ? null : loc.id)}
               >
@@ -185,23 +183,6 @@ export function createStockTab(ctx) {
         ＋ Locatie toevoegen
       </button>
 
-      <div className="flex gap-2 mt-4">
-        <button
-          onClick={() => setStock(stock.map((s) => ({ ...s, have: s.want })))}
-          className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium"
-        >
-          ✓ Alles aangevuld
-        </button>
-        <button
-          onClick={() => {
-            setStock(defaultStock());
-            setStockLocations(DEFAULT_LOCATIONS.map((l) => ({ ...l })));
-          }}
-          className="py-2.5 px-4 border rounded-xl text-sm text-stone-500 hover:bg-white"
-        >
-          Standaardlijst terug
-        </button>
-      </div>
     </div>
   );
 

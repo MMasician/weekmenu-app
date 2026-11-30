@@ -1,7 +1,7 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews, makeInfoBtn } from "./components.jsx";
+import { createSharedViews, makeInfoBtn, TitleBar } from "./components.jsx";
 import { matchProducts } from "../domain/catalog.js";
 import { dayShortOf, fmtDay } from "../domain/dates.js";
 import { highlightMatch } from "./components.jsx";
@@ -14,9 +14,8 @@ export function createShoppingTab(ctx) {
 
   const renderShoppingTab = () => (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-semibold text-stone-700">{`Boodschappenlijst · ${todayLabel}`}</span>
-        <span className="flex gap-1.5 relative">
+      {TitleBar({ title: `Boodschappenlijst · ${todayLabel}`, icons: [
+        <span key="icons" className="flex gap-1.5 relative">
           <button className={`iconbtn${shopInfoOpen ? " on" : ""}`} title="Hoe werkt de boodschappenlijst?" onClick={() => setShopInfoOpen((v) => !v)}>ℹ️</button>
           <button className={`iconbtn${catsOpen ? " on" : ""}`} title="Categorieën beheren" onClick={() => setCatsOpen((v) => !v)}>⚙️</button>
           {shopInfoOpen && (
@@ -30,8 +29,8 @@ export function createShoppingTab(ctx) {
               </ul>
             </div>
           )}
-        </span>
-      </div>
+        </span>,
+      ] })}
 
       <div className="flex items-center gap-2 mb-4 px-1">
         <div className="stepper">

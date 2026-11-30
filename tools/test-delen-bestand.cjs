@@ -22,10 +22,18 @@ function check(label, ok) {
   let tab = null;
   walk(render(), (n) => { if (n && n.type === "button" && String(n.props["aria-label"] || n.props.title || "") === "Instellingen") tab = n; });
   tab.props.onClick();
-  const html = JSON.stringify(serialize(render()));
-  check("instellingen: export-icoon (📤, title)", html.indexOf("Deelbestand maken (exporteren)") !== -1 && html.indexOf("📤") !== -1);
-  check("instellingen: import-icoon (📥, title + file input)", html.indexOf("Bestand overnemen (importeren)") !== -1 && html.indexOf("📥") !== -1);
-  check("instellingen: info-icoon (ℹ️, title)", html.indexOf("Uitleg over delen via bestand") !== -1 && html.indexOf("ℹ️") !== -1);
+  const findBtnByTitle1 = (tree, title) => {
+    let found = null;
+    walk(tree, (n) => { if (n && n.type === "button" && n.props && n.props.title === title) found = n; });
+    return found;
+  };
+  const deelBtn = findBtnByTitle1(render(), "Deelopties");
+  check("instellingen: titelbalk met deel-icoon 📤 (title 'Deelopties') én taal-vlag (title 'Taal'), ADR-036", !!deelBtn && !!findBtnByTitle1(render(), "Taal"));
+  check("deel-icoon toont 📤", !!deelBtn && JSON.stringify(deelBtn.children || []).indexOf("📤") !== -1);
+  deelBtn.props.onClick();
+  const html2 = JSON.stringify(serialize(render()));
+  check("deel-pulldown open: 'Exporteer…' + 'Importeer…' + 'Uitleg over delen'", html2.indexOf("Exporteer…") !== -1 && html2.indexOf("Importeer…") !== -1 && html2.indexOf("Uitleg over delen") !== -1);
+  check("import-pitem bevat verborgen file-input (json)", (() => { let f = null; walk(render(), (n) => { if (!f && n && n.type === "input" && n.props.type === "file" && String(n.props.accept || "").indexOf("json") !== -1) f = n; }); return !!f; })());
 }
 
 // ---------- 2. Export-sheet: chips + toggle + info-sheet ----------
@@ -45,7 +53,10 @@ function check(label, ok) {
   let tab = null;
   walk(render(), (n) => { if (n && n.type === "button" && String(n.props["aria-label"] || n.props.title || "") === "Instellingen") tab = n; });
   tab.props.onClick();
-  findBtnByTitle(render(), "Deelbestand maken (exporteren)").props.onClick();
+  findBtnByTitle(render(), "Deelopties").props.onClick();
+  let expBtn = null;
+  walk(render(), (n) => { if (!expBtn && n && n.type === "button" && String(n.props.className || "").indexOf("pitem") !== -1 && JSON.stringify(n.children || []).indexOf("Exporteer…") !== -1) expBtn = n; });
+  expBtn.props.onClick();
   let html = JSON.stringify(serialize(render()));
   check("export-sheet opent met titel 'Delen via bestand'", html.indexOf("Delen via bestand") !== -1);
   check("chip 'Instellingen · vinkjes · verwijderingen' aanwezig", html.indexOf("Instellingen · vinkjes · verwijderingen") !== -1);
@@ -67,8 +78,11 @@ function check(label, ok) {
     prod.props.onClick();
     check("chip-toggle zet producten uit", chipBtn("Producten").props.className.indexOf("on") === -1);
   }
-  // info-sheet via ℹ️
-  findBtnByTitle(render(), "Uitleg over delen via bestand").props.onClick();
+  // info-sheet via deel-pulldown ('Uitleg over delen')
+  findBtnByTitle(render(), "Deelopties").props.onClick();
+  let infoBtn2 = null;
+  walk(render(), (n) => { if (!infoBtn2 && n && n.type === "button" && String(n.props.className || "").indexOf("pitem") !== -1 && JSON.stringify(n.children || []).indexOf("Uitleg over delen") !== -1) infoBtn2 = n; });
+  infoBtn2.props.onClick();
   html = JSON.stringify(serialize(render()));
   check("info-sheet opent ('Delen: hoe werkt het?')", html.indexOf("Delen: hoe werkt het?") !== -1);
   check("info-sheet legt nieuwste-wint uit", html.indexOf("nieuwste wint") !== -1);

@@ -495,4 +495,15 @@ export default {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN du champ)",
   "fetch GET search (oude params)": "fetch GET search (anciens paramètres)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Options de partage",
+  "Exporteer…": "Exporter…",
+  "Importeer…": "Importer…",
+  "Uitleg over delen": "À propos du partage",
+  "Standaard": "Standard",
+  "Donker": "Sombre",
+  "Roze": "Rose",
+  "🎁 Sinterklaas": "🎁 Saint-Nicolas",
+  "🎄 Kerstmis": "🎄 Noël",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "Fonctionnement du menu de la semaine : chaque jour, vous tapez un plat ou vous choisissez dans les recettes. Verrouillez un jour avec le cadenas pour le conserver et voir ses ingrédients ; avec 📅 vous choisissez une autre semaine. « Générer le menu de la semaine » compose une semaine entière selon vos réglages.",
 };

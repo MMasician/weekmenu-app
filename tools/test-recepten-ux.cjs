@@ -131,7 +131,10 @@ function make(seed) {
   check("geen 'Nieuw recept'-formulier zonder ＋", t.html().indexOf("Nieuw recept") === -1);
   check("export/import/reset onderaan aanwezig", t.html().indexOf("Exporteren") !== -1 && t.html().indexOf("Importeren") !== -1 && t.html().indexOf("Standaardlijst terug") !== -1);
   check("zonder filters: gegroepeerd per categorie (Vega-kop)", t.nodesWithClass("rounded-full").length >= 4);
-  check("rijen tonen tijd-badge (tb-kort/tb-lang/tb-normaal)", ["tb-kort", "tb-lang", "tb-normaal"].every((c) => t.html().indexOf(c) !== -1));
+  check("ingeklapt: géén tijd-badges in de rijen (ADR-036)", ["tb-kort", "tb-lang", "tb-normaal"].every((c) => t.html().indexOf(c) === -1));
+  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0") f = n; }); return f; })();
+  if (rowBtn) rowBtn.props.onClick();
+  check("uitgeklapt: wél tijd-badge/tags in het detail", t.html().indexOf("tb-normaal") !== -1 || t.html().indexOf("tb-kort") !== -1 || t.html().indexOf("tb-lang") !== -1);
   check("geen 'wie kan dit koken' in de lijst", h.indexOf("Wie kan dit koken") === -1);
 }
 
@@ -161,7 +164,7 @@ function make(seed) {
   check("filter Kort: Tortelloni + Kip Siam", h.indexOf("Tortelloni met spinazie") !== -1 && h.indexOf("Kip Siam") !== -1);
   check("filter Kort: Borsjt niet zichtbaar", h.indexOf("Borsjt") === -1);
   check("actieve chip ⏱ kort", h.indexOf("⏱ kort") !== -1);
-  t.chipButtons("⚙ Filters")[0].props.onClick();
+  t.iconBtn("Filters").props.onClick();
   h = t.html();
   check("filter-sheet opent met titel Filters", h.indexOf("Filters") !== -1 && !!t.nodesWithClass("sheet")[0]);
   check("sheet toont 'Toon 2 recepten'", h.indexOf("Toon 2 recepten") !== -1);
@@ -175,7 +178,7 @@ function make(seed) {
 {
   const t = make({});
   t.goRecipes();
-  t.chipButtons("⚙ Filters")[0].props.onClick();
+  t.iconBtn("Filters").props.onClick();
   let ing = t.inputWithPlaceholder("bijv. zalm, ui, kaas…");
   ing.props.onChange({ target: { value: "tortelloni" } });
   let h = t.html();
@@ -194,7 +197,7 @@ function make(seed) {
   });
   t2.goRecipes();
   const tagChips = () => t2.chipButtons("🏷");
-  check("max 5 tagchips direct zichtbaar + 'meer'", tagChips().length === 5 && t2.html().indexOf("meer") !== -1);
+  check("max 5 tagchips direct zichtbaar; filter-sheet via titelbalk-icon (ADR-036)", tagChips().length === 5 && !!t2.iconBtn("Filters"));
   t2.chipButtons("favoriet")[0].props.onClick();
   t2.chipButtons("snel")[0].props.onClick();
   h = t2.html();
@@ -268,8 +271,13 @@ function make(seed) {
   const keys = weekKeysFor(0, 0);
   const t = make({ menuByDate: { [keys[0]]: { id: "r17", locked: true } } });
   t.findTab("Weekmenu").props.onClick();
-  const h = t.html();
-  check("weekmenu toont tijd-badge (kort, emerald) voor r17", h.indexOf('"kort"') !== -1 && h.indexOf("bg-emerald-100 text-emerald-700") !== -1);
+  let h = t.html();
+  check("ingeklapt: geen tijd-badge in de dagregel (ADR-036)", h.indexOf("tb-kort") === -1);
+  let dishInput = null;
+  t.walk(t.render(), (n) => { if (!dishInput && n && n.type === "input" && n.props.className === "dish-input" && n.props.readOnly) dishInput = n; });
+  dishInput.props.onClick();
+  h = t.html();
+  check("weekmenu toont tijd-badge (kort, emerald) voor r17", h.indexOf("tb-kort") !== -1 && h.indexOf('"kort"') !== -1);
   check("weekmenu toont geen 'tijd onbekend' meer", h.indexOf("tijd onbekend") === -1);
   check("weekmenu toont geen '<n> min'-tijd meer", !/[0-9] min"/.test(h));
 }

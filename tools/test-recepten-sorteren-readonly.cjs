@@ -61,19 +61,22 @@ function make(seed) {
   const t = make({});
   t.goRecipes();
   let h = t.html();
-  check("sorteerknop '⇅ Sorteer ▾' aanwezig (1×, naast filterknop)", t.chipButtons("Sorteer").length === 1 && t.chipButtons("Filters").length === 1);
+  check("sorteer- en filterknop als iconbtn in de titelbalk (⇅ Sorteren / ⚙️ Filters, ADR-036)", !!t.iconBtn("Sorteren") && !!t.iconBtn("Filters"));
   check("standaard (naam): geen '🕒'-badges", h.indexOf("🕒") === -1);
   check("standaard (naam): gegroepeerd, geen teller", h.indexOf("van 52 recepten") === -1);
-  t.chipButtons("Sorteer")[0].props.onClick();
+  t.iconBtn("Sorteren").props.onClick();
   h = t.html();
   check("dropdown open: 'Naam (A–Z)' + 'Laatst gegeten (langst geleden eerst)'", h.indexOf("Naam (A–Z)") !== -1 && h.indexOf("Laatst gegeten (langst geleden eerst)") !== -1);
   t.buttonsWithText("Laatst gegeten (langst geleden eerst)")[0].props.onClick();
   h = t.html();
   check("na keuze 'laatst': platte lijst met teller + chip '🕒 Laatst gegeten'", h.indexOf("van 52 recepten") !== -1 && h.indexOf("Laatst gegeten") !== -1);
-  check("badges '🕒 Onbekend' zichtbaar bij sorteren (niets in menu = Onbekend)", h.indexOf("Onbekend") !== -1);
+  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0") f = n; }); return f; })();
+  if (rowBtn) rowBtn.props.onClick();
+  h = t.html();
+  check("bij uitgeklapt recept: badge '🔒 Onbekend' in het detail (ADR-036: badges alleen bij open)", h.indexOf("Onbekend") !== -1);
   check("dropdown gesloten na keuze", h.indexOf("Naam (A–Z)") === -1);
   // terug naar Naam (A–Z) via dropdown
-  t.chipButtons("Sorteer")[0].props.onClick();
+  t.iconBtn("Sorteren").props.onClick();
   t.buttonsWithText("Naam (A–Z)")[0].props.onClick();
   h = t.html();
   check("terug op naam: geen badges, gegroepeerd", h.indexOf("🕒") === -1 && h.indexOf("van 52 recepten") === -1);
@@ -101,13 +104,23 @@ function make(seed) {
   };
   const t = make(seed);
   t.goRecipes();
-  t.chipButtons("Sorteer")[0].props.onClick();
+  t.iconBtn("Sorteren").props.onClick();
   t.buttonsWithText("Laatst gegeten (langst geleden eerst)")[0].props.onClick();
   const h = t.html();
   const iB = h.indexOf("Beta"), iG = h.indexOf("Gamma"), iA = h.indexOf("Alpha");
   check("volgorde: Onbekend (Beta) bovenaan, dan Gamma (40d geleden), dan Alpha (10d geleden)", iB !== -1 && iG !== -1 && iA !== -1 && iB < iG && iG < iA);
-  check("badges: '5 wk geleden' (Gamma) en '1 wk geleden' (Alpha)", h.indexOf("5 wk geleden") !== -1 && h.indexOf("1 wk geleden") !== -1);
-  check("Beta heeft badge 'Onbekend' (alleen niet-vergrendeld/vorige lock telt niet)", h.indexOf("Onbekend") !== -1);
+  // ADR-036: badges staan alleen in het uitgeklapte detail -> rij openen voór checken
+  const openRow = (name) => {
+    let f = null;
+    t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0" && JSON.stringify(n.children || []).indexOf(name) !== -1) f = n; });
+    if (f) f.props.onClick();
+  };
+  openRow("Gamma");
+  check("badge '5 wk geleden' in open detail van Gamma", t.html().indexOf("5 wk geleden") !== -1);
+  openRow("Alpha");
+  check("badge '1 wk geleden' in open detail van Alpha", t.html().indexOf("1 wk geleden") !== -1);
+  openRow("Beta");
+  check("Beta heeft badge 'Onbekend' (alleen niet-vergrendeld/vorige lock telt niet)", t.html().indexOf("Onbekend") !== -1);
   check("platte lijst (teller 'van 3 recepten'), geen categorie-koppen", h.indexOf("3 van 3 recepten") !== -1);
 }
 

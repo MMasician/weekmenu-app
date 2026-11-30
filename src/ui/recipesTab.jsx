@@ -1,7 +1,7 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews } from "./components.jsx";
+import { createSharedViews, TitleBar } from "./components.jsx";
 import { ingLabel } from "../domain/catalog.js";
 import { agoLabel, fmtDay } from "../domain/dates.js";
 import { TIME_CATS } from "../domain/recipes.js";
@@ -25,27 +25,11 @@ export function createRecipesTab(ctx) {
             className="flex-1 text-left min-w-0"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-sm flex items-center gap-2">
-                {dishImgs[r.id] && <img src={dishImgs[r.id]} alt="" style={{ width: "1.75rem", height: "1.75rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 }} />}
-                {r.name}
-                {inMenu && <span className="ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">deze week</span>}
-                {(r.ingredients || []).filter(Boolean).length === 0 && (
-                  <span className="ml-1.5 text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full">geen ingredienten bekend</span>
-                )}
+              <span className="font-medium text-sm flex items-center gap-2 min-w-0">
+                {dishImgs[r.id] && <img src={dishImgs[r.id]} alt="" style={{ width: "2.5rem", height: "2.5rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 }} />}
+                <span className="truncate">{r.name}</span>
               </span>
               <span className="text-stone-400 text-xs shrink-0">{isOpen || isEdit ? "▴" : "▾"}</span>
-            </div>
-            <div className="metarow">
-              <span className={`text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}`}>{CAT_LABEL[r.cat]}</span>
-              <span className={`tb tb-${r.timeCat || "normaal"}`}>{TIME_LABEL[r.timeCat || "normaal"]}</span>
-              {(r.tags || []).map((t) => (
-                <span key={t} className="tag">{t}</span>
-              ))}
-              {sortLast && (
-                <span className={`last${lastKey ? "" : " unknown"}`} title={lastKey ? t("Laatst gegeten: {datum}", { datum: lastKey }) : t("Nog nooit vergrendeld gegeten")}>
-                  {`🕒 ${agoLabel(lastKey, todayKey)}`}
-                </span>
-              )}
             </div>
           </button>
           <button className="iconbtn" title="Recept bewerken" onClick={() => { setEditRecipe(isEdit ? null : r.id); setOpenRecipe(null); setTagDraft(""); void ensureDishFoto(r.id); }}>
@@ -55,7 +39,23 @@ export function createRecipesTab(ctx) {
         </div>
         {isOpen && !isEdit && (
           <div className="px-3 pb-3 border-t border-stone-100">
-            <div className="text-xs font-semibold text-stone-700 mb-1 mt-2">Ingrediënten</div>
+            <div className="metarow mt-2 mb-2">
+              <span className={`text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}`}>{CAT_LABEL[r.cat]}</span>
+              <span className={`tb tb-${r.timeCat || "normaal"}`}>{TIME_LABEL[r.timeCat || "normaal"]}</span>
+              {(r.tags || []).map((tg) => (
+                <span key={tg} className="tag">{tg}</span>
+              ))}
+              {inMenu && <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">deze week</span>}
+              {(r.ingredients || []).filter(Boolean).length === 0 && (
+                <span className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full">geen ingredienten bekend</span>
+              )}
+              {sortLast && (
+                <span className={`last${lastKey ? "" : " unknown"}`} title={lastKey ? t("Laatst gegeten: {datum}", { datum: lastKey }) : t("Nog nooit vergrendeld gegeten")}>
+                  {`🔒 ${agoLabel(lastKey, todayKey)}`}
+                </span>
+              )}
+            </div>
+            <div className="text-xs font-semibold text-stone-700 mb-1">Ingrediënten</div>
             {(r.ingredients || []).filter(Boolean).length > 0 ? (
               <div className="flex flex-wrap gap-1 mb-2">
                 {(r.ingredients || []).filter(Boolean).map((ing, ii) => {
@@ -185,7 +185,25 @@ export function createRecipesTab(ctx) {
           Zoek op receptnaam en filter op bereidingstijd, ingrediënt of tag(s). Tik op een recept om naam, categorie, bereidingstijd, tags, ingrediënten en bereiding te bewerken. Alles wordt lokaal op je toestel opgeslagen; met exporteren/importeren deel je de lijst als JSON.
         </div>
       )}
-      <div className="searchbar">
+      {TitleBar({ title: t("Recepten") + " · " + recipes.length, icons: [
+        <button key="add" type="button" className="iconbtn" title={t("Recept toevoegen")} onClick={() => setAddSheetOpen(true)}>＋</button>,
+        <button key="filter" type="button" className={`iconbtn${filterSheetOpen ? " on" : ""}`} title={t("Filters")} onClick={() => setFilterSheetOpen(true)}>⚙️</button>,
+        <span key="sort" className="relative">
+          <button type="button" className={`iconbtn${sortMenuOpen ? " on" : ""}`} title={t("Sorteren")} onClick={() => setSortMenuOpen((v) => !v)}>⇅</button>
+          {sortMenuOpen && (
+            <div className="sortmenu">
+              <button className={recipeSort === "naam" ? "on" : ""} onClick={() => { setRecipeSort("naam"); setSortMenuOpen(false); }}>
+                ✓ Naam (A–Z)
+              </button>
+              <button className={recipeSort === "laatst" ? "on" : ""} onClick={() => { setRecipeSort("laatst"); setSortMenuOpen(false); }}>
+                🔒 Laatst gegeten (langst geleden eerst)
+              </button>
+            </div>
+          )}
+        </span>,
+        <button key="info" type="button" className={`iconbtn${recipeInfoOpen ? " on" : ""}`} title={t("Hoe werkt zoeken en filteren?")} onClick={() => setRecipeInfoOpen((v) => !v)}>ℹ️</button>,
+      ] })}
+      <div className="searchbar mb-2">
         <span className="sicon">🔍</span>
         <input
           className="recipe-search"
@@ -196,8 +214,6 @@ export function createRecipesTab(ctx) {
         {recipeQuery !== "" && (
           <button className="sicon" title="Zoekopdracht wissen" onClick={() => setRecipeQuery("")}>✕</button>
         )}
-        <button className="iconbtn" title="Hoe werkt zoeken en filteren?" onClick={() => setRecipeInfoOpen((v) => !v)}>ℹ️</button>
-        <button className="iconbtn" title="Recept toevoegen" onClick={() => setAddSheetOpen(true)}>＋</button>
       </div>
       <div className="filterrow">
         {["alle", ...TIME_CATS].map((tc) => (
@@ -218,25 +234,6 @@ export function createRecipesTab(ctx) {
             {`🏷 ${t}`}
           </button>
         ))}
-        {allTags.length > topTags.length && (
-          <button className="chip" onClick={() => setFilterSheetOpen(true)}>{`＋${allTags.length - topTags.length} meer ▾`}</button>
-        )}
-        <span className="sortwrap" style={{ marginLeft: "auto" }}>
-          <button className="chip" title="Sorteren" onClick={() => setSortMenuOpen((v) => !v)}>
-            ⇅ Sorteer ▾
-          </button>
-          {sortMenuOpen && (
-            <div className="sortmenu">
-              <button className={recipeSort === "naam" ? "on" : ""} onClick={() => { setRecipeSort("naam"); setSortMenuOpen(false); }}>
-                ✓ Naam (A–Z)
-              </button>
-              <button className={recipeSort === "laatst" ? "on" : ""} onClick={() => { setRecipeSort("laatst"); setSortMenuOpen(false); }}>
-                🕒 Laatst gegeten (langst geleden eerst)
-              </button>
-            </div>
-          )}
-        </span>
-        <button className="chip" onClick={() => setFilterSheetOpen(true)}>⚙ Filters ▾</button>
       </div>
       {(hasRecipeFilters || sortLast) && (
         <div className="afilterrow">

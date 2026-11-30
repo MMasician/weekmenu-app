@@ -418,4 +418,15 @@ export default {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN uit veld)",
   "fetch GET search (oude params)": "fetch GET search (oude params)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Deelopties",
+  "Exporteer…": "Exporteer…",
+  "Importeer…": "Importeer…",
+  "Uitleg over delen": "Uitleg over delen",
+  "Standaard": "Standaard",
+  "Donker": "Donker",
+  "Roze": "Roze",
+  "🎁 Sinterklaas": "🎁 Sinterklaas",
+  "🎄 Kerstmis": "🎄 Kerstmis",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.",
 };

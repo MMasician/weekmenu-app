@@ -69,6 +69,15 @@
 - Info-sheet ("Delen: hoe werkt het?") legt het nieuwste-wint-principe uit.
 - Pure samenvoegregels (`mergeShareBundle` uit `src/app.js`): nieuwer uit bestand wint (+conflict met hier/daar), gelijke ts blijft, nieuwe records toegevoegd, bron-verwijdering verwijdert lokaal en bewaart de markering, lokaal verwijderde blijft weg tenzij nieuwer uit bron, chips-gates (chip uit = soort blijft lokaal), weekmenu per dag, instellingen/vinkjes als geheel, puur/deterministisch.
 
+### Consistente UI over alle tabs (ADR-036, `tools/test-consistente-ui.cjs` + aanpassingen in bestaande tests)
+- Titelbalk (`.titlebar` + `.tt` + `.tb-icons`) aanwezig op alle 5 tabs.
+- Instellingen: 6 klapsecties initieel dicht (`secOpen` leeg/false), klik opent (`supermarkten: true`) en sluit weer; geen sectie-inhoud in beeld zolang dicht.
+- Deel-pulldown: iconbtn "Deelopties" in de titelbalk; pulldown met Exporteer…/Importeer…/Uitleg over delen; import-pitem bevat verborgen file-input (accept json); tweede klik sluit.
+- Taal-pulldown: flagbtn met inline SVG-vlag (nl #21468B); pulldown met 4 talen elk met SVG-vlag + check bij actief; directe keuze Deutsch → `settings.language="de"`, pulldown dicht, vlag-icoon wijzigt (#FFCE00), GUI wordt Duits ("Einstellungen"); English → union jack (#012169).
+- Recepten: geen tag-chips in de gesloten rij, wel in het open detail; Voorraad: edit-knop `iconbtn bare` (pas `on` na toggle), geen "Alles aangevuld"/"Standaardlijst terug"; Weekmenu: VANDAAG-kaart met `btn-primary` "Genereer weekmenu".
+- styles.css: `:root` + alle 4 `[data-theme]`-blokken definiëren de 7 accent-variabelen; kerstmis-achtergrond rood→groen (#7f1d1d→#14532d); donker `--accent:#34d399` + `--accent-soft-2:#052e2b`; accent-rollen via `var(--accent)`/`var(--on-accent)`.
+- Bestaande tests aangepast: secties openen vóór interactie (test-instellingen, test-boodschappen-lijst), badges/tags alleen in open detail checken (test-recepten-sorteren-readonly, test-recepten-ux), filter/sort via titelbalk-iconbtns, "Kies een datum" via title (test-kalender).
+
 ### Voedingswaarden & foto's per product via Open Food Facts (issue #48, ADR-024, `tools/test-open-food-facts.cjs`)
 - Module `src/openFoodFacts.js`: EAN-validatie (8/12/13 cijfers; restricted EAN-8 20–29), API-URL-allowlist (`https://world.openfoodfacts.org` only) en img-allowlist (`https://images.openfoodfacts.org/images/products/…` jpg/png), `toSizedImageUrl` (.full.jpg → .400.jpg), numerieke validatie (NaN/negatief/extreem → null, komma-decimaal, 2 dec), `parseNutriments`/`parseProduct`/`parseProductResponse`, `fetchJson` met beschrijvende User-Agent + JSON.parse-only + geblokkeerde URL zónder fetch-call, `lookupEan`/`searchProducts`/`downloadImage` met geïnjecteerde fetch (incl. HTTP 429 en page_size-begrenzing 8).
 - `src/gerechtFotos.js` v2: `product-images` store keyed per EAN (save/get/delete roundtrip); `dish-images` (#60) blijven werken na de upgrade.
