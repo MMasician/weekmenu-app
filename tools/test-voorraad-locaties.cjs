@@ -206,11 +206,9 @@ function make(seed) {
   t.btnByTitle("Hoe werkt de voorraad?").props.onClick();
   check("ℹ️ sluit popover weer", t.html().indexOf("zijn per huishouden") === -1);
 
-  // ---------- 9. Alles aangevuld / Standaardlijst terug ----------
-  t.btnByText("Alles aangevuld").props.onClick();
-  check("Alles aangevuld: have = want", t.stockState().every((s) => s.have === s.want));
-  t.btnByText("Standaardlijst terug").props.onClick();
-  check("Standaardlijst terug: default voorraad (17) + default locaties (5)", t.stockState().length === 17 && t.locsState().length === 5);
+  // ---------- 9. Onderknoppen 'Alles aangevuld'/'Standaardlijst terug' verwijderd (ADR-036, akkoord mock r2-03) ----------
+  check("knop 'Alles aangevuld' niet meer aanwezig", !t.btnByText("Alles aangevuld"));
+  check("knop 'Standaardlijst terug' niet meer aanwezig", !t.btnByText("Standaardlijst terug"));
 }
 
 // ---------- 10. Migratie van het oude model (cat was locatie; extraItems als strings) ----------

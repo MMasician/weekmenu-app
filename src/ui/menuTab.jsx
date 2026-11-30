@@ -1,36 +1,30 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews } from "./components.jsx";
+import { createSharedViews, makeInfoBtn, TitleBar } from "./components.jsx";
 import { fmtFactor, ingLabel, matchRecipes } from "../domain/catalog.js";
 import { dayShortOf, fmtDay, weeksBetween } from "../domain/dates.js";
 import { dayNames, monthNames, t } from "../i18n/index.js";
 import { highlightMatch } from "./components.jsx";
-import { CAT_LABEL, CAT_STYLE, TIME_LABEL, TIME_STYLE } from "./labels.js";
+import { CAT_LABEL, CAT_STYLE, TIME_LABEL } from "./labels.js";
 
 export function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderMenuTab = () => (
     <div>
+      {TitleBar({ title: t("Weekmenu") + " · Week van " + weekLabel, icons: [
+        <button key="cal" type="button" className="iconbtn" title={t("Kies een datum")} onClick={() => setDateSheetOpen(true)}>📅</button>,
+        infoBtn("weekmenu", t("Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.")),
+      ] })}
       <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[10px] text-stone-400 font-medium tracking-wide">VANDAAG</div>
-            <div className="text-2xl font-bold">{todayLabel}</div>
-          </div>
-          <button
-            onClick={() => setDateSheetOpen(true)}
-            className="shrink-0 px-3 py-2 border rounded-lg text-sm text-stone-600 bg-white"
-          >
-            📅 Kies een datum ▾
-          </button>
-        </div>
-        <div className="text-xs text-stone-400 mt-1">Week van {weekLabel}</div>
+        <div className="text-[10px] text-stone-400 font-medium tracking-wide">VANDAAG</div>
+        <div className="text-2xl font-bold">{todayLabel}</div>
         <button
           onClick={generateMenu}
-          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl mt-3"
+          className="btn-primary w-full py-2.5 text-sm mt-3"
         >
           Genereer weekmenu
         </button>
@@ -121,12 +115,7 @@ export function createMenuTab(ctx) {
                       <span className="tag-free">📍 geen boodschappen</span>
                     </div>
                   )}
-                  {!isCustom && r && (
-                    <div className="text-xs text-stone-400 mt-0.5">
-                      <span className={`inline-block px-1.5 rounded ${CAT_STYLE[r.cat]}`}>{CAT_LABEL[r.cat]}</span>
-                      <span className={`inline-block px-1.5 rounded ${TIME_STYLE[r.timeCat || "normaal"]}`}>{TIME_LABEL[r.timeCat || "normaal"]}</span>
-                    </div>
-                  )}
+                  {/* ADR-036: categorie/tijd-tags niet in de dagrij, alleen in het uitgeklapte detail */}
                   {suggestions.length > 0 && (
                     <div className="suggest-list">
                       {suggestions.map((s, si) => (
@@ -180,6 +169,13 @@ export function createMenuTab(ctx) {
               </div>
               {openDay === key && entry && entry.locked && r && (
                 <div className="mt-2 pt-2 border-t border-stone-100">
+                  <div className="metarow mb-2">
+                    <span className={`text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}`}>{CAT_LABEL[r.cat]}</span>
+                    <span className={`tb tb-${r.timeCat || "normaal"}`}>{TIME_LABEL[r.timeCat || "normaal"]}</span>
+                    {(r.tags || []).map((tg) => (
+                      <span key={tg} className="tag">{tg}</span>
+                    ))}
+                  </div>
                   <div className="text-xs font-semibold text-stone-700 mb-1">Ingrediënten</div>
                   <div className="flex flex-wrap gap-1 mb-2">
                     {(r.ingredients || []).filter(Boolean).map((ing, ii) => {

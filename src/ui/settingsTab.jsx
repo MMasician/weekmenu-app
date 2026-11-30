@@ -1,13 +1,13 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews, makeInfoBtn } from "./components.jsx";
+import { createSharedViews, makeInfoBtn, TitleBar, SectionCard, FlagIcon } from "./components.jsx";
 import { LANGUAGES, dayNames, t } from "../i18n/index.js";
 import { THEMES } from "../domain/settings.js";
 
 export function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, secOpen, setShareToast, setSplitFor, setUiMenu, toggleSec, uiMenu, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -105,13 +105,45 @@ export function createSettingsTab(ctx) {
 
   const renderSettingsTab = () => (
     <div>
-      <div className="mb-2 text-xs text-stone-500 flex items-center gap-1.5">
-        <span>Instellingen per huishouden</span>
-        {infoBtn("algemeen", t("Ze worden alleen lokaal op dit toestel bewaard (localStorage) en gelden direct voor het weekmenu en de boodschappenlijst. Dagindex 0 is de weekstart ({dag}).", { dag: days[0] }))}
-      </div>
+      {TitleBar({ title: t("Instellingen"), icons: [
+        infoBtn("algemeen", t("Ze worden alleen lokaal op dit toestel bewaard (localStorage) en gelden direct voor het weekmenu en de boodschappenlijst. Dagindex 0 is de weekstart ({dag}).", { dag: days[0] })),
+        <span key="deel" className="relative">
+          <button type="button" className={`iconbtn${uiMenu === "deel" ? " on" : ""}`} title={t("Deelopties")} aria-label={t("Deelopties")} onClick={() => setUiMenu(uiMenu === "deel" ? null : "deel")}>📤</button>
+          {uiMenu === "deel" && (
+            <div className="pulldown">
+              <button type="button" className="pitem" onClick={() => { setUiMenu(null); setDelenOpen("export"); }}>📤 <span>{t("Exporteer…")}</span></button>
+              <label className="pitem" title={t("Bestand overnemen (importeren)")}>
+                📥 <span>{t("Importeer…")}</span>
+                <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { setUiMenu(null); if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; }} />
+              </label>
+              <div className="pdiv"></div>
+              <button type="button" className="pitem" onClick={() => { setUiMenu(null); setDelenOpen("info"); }}>ℹ️ <span>{t("Uitleg over delen")}</span></button>
+            </div>
+          )}
+        </span>,
+        <span key="taal" className="relative">
+          <button type="button" className={`iconbtn flagbtn${uiMenu === "taal" ? " on" : ""}`} title={t("Taal")} aria-label={t("Taal")} onClick={() => setUiMenu(uiMenu === "taal" ? null : "taal")}>
+            {FlagIcon({ code: settings.language })}
+          </button>
+          {uiMenu === "taal" && (
+            <div className="pulldown">
+              <div className="phead">{t("Taal")}</div>
+              {LANGUAGES.map((ln) => (
+                <button key={ln.code} type="button" className={`pitem${settings.language === ln.code ? " on" : ""}`} onClick={() => { updateSettings({ language: ln.code }); setUiMenu(null); }}>
+                  {FlagIcon({ code: ln.code, w: 18, h: 13 })}
+                  <span>{ln.label}</span>
+                  {settings.language === ln.code && <span className="check">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </span>,
+      ] })}
+      <div className="mb-2 text-xs text-stone-500">Instellingen per huishouden</div>
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-1 flex items-center gap-1.5">Weergave{infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden."))}</div>
+
+      {SectionCard({ title: t("Weergave"), count: THEMES.length, open: !!secOpen.weergave, onToggle: () => toggleSec("weergave"), infoBtn: infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden.")), content: () => (<div>
+
         {THEMES.map((th) => (
           <label key={th.key} className="flex items-center gap-2 py-1.5 cursor-pointer text-sm" title={t("Thema {thema}", { thema: t(th.label) })}>
             <input
@@ -130,26 +162,10 @@ export function createSettingsTab(ctx) {
           </label>
         ))}
       </div>
+      ) })}
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-1 flex items-center gap-1.5">Taal{infoBtn("taal", t("Taal van de app (GUI) — lokaal opgeslagen per huishouden."))}</div>
-        {LANGUAGES.map((ln) => (
-          <label key={ln.code} className="flex items-center gap-2 py-1.5 cursor-pointer text-sm" title={t("Taal {taal}", { taal: ln.label })}>
-            <input
-              type="radio"
-              name="language"
-              checked={settings.language === ln.code}
-              onChange={() => updateSettings({ language: ln.code })}
-              className="accent-emerald-600"
-            />
-            <span className={settings.language === ln.code ? "font-semibold" : "text-stone-600"}>{ln.label}</span>
-            <span className="ml-auto text-xs text-stone-400">{ln.code}</span>
-          </label>
-        ))}
-      </div>
+      {SectionCard({ title: t("Huishouden"), open: !!secOpen.huishouden, onToggle: () => toggleSec("huishouden"), content: () => (<div>
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-2">Huishouden</div>
         <label className="flex items-center justify-between gap-2 text-sm mb-2">
           <span className="text-stone-600">Aantal eters</span>
           <input
@@ -173,9 +189,10 @@ export function createSettingsTab(ctx) {
           </select>
         </label>
       </div>
+      ) })}
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-2">Eetpatroon</div>
+      {SectionCard({ title: t("Eetpatroon"), open: !!secOpen.eetpatroon, onToggle: () => toggleSec("eetpatroon"), content: () => (<div>
+
         <div className="text-xs text-stone-500 mb-2">Vis-dagen:</div>
         <div className="flex flex-wrap gap-2 mb-3">
           {days.map((d, i) => (
@@ -204,9 +221,10 @@ export function createSettingsTab(ctx) {
           />
         </label>
       </div>
+      ) })}
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-2">Supermarkten</div>
+      {SectionCard({ title: t("Supermarkten"), count: markets.length, open: !!secOpen.supermarkten, onToggle: () => toggleSec("supermarkten"), content: () => (<div>
+
         {markets.map((m, mi) => (
           <div key={mi} className="flex gap-2 mb-2">
             <input
@@ -248,25 +266,10 @@ export function createSettingsTab(ctx) {
           + Supermarkt toevoegen
         </button>
       </div>
+      ) })}
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="flex items-center gap-2">
-          <button className="iconbtn" title="Deelbestand maken (exporteren)" onClick={() => setDelenOpen("export")}>📤</button>
-          <label className="iconbtn cursor-pointer" title="Bestand overnemen (importeren)">
-            📥
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => { if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; }}
-            />
-          </label>
-          <button className="iconbtn" title="Uitleg over delen via bestand" onClick={() => setDelenOpen("info")}>ℹ️</button>
-        </div>
-      </div>
+      {SectionCard({ title: t("🛵 Afhaalmaaltijden (bestelsites)"), count: (settings.takeawayLinks || []).length, open: !!secOpen.afhaal, onToggle: () => toggleSec("afhaal"), infoBtn: infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.")), content: () => (<div>
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="text-sm font-medium mb-1 flex items-center gap-1.5">🛵 Afhaalmaaltijden (bestelsites){infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen."))}</div>
         {(settings.takeawayLinks || []).map((l, i) => (
           <div key={l.id} className="flex gap-2 mb-2">
             <input
@@ -297,23 +300,16 @@ export function createSettingsTab(ctx) {
           + Bestelsite toevoegen
         </button>
       </div>
+      ) })}
 
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="flex items-center gap-1">
-          <button type="button" className="flex-1 flex items-center gap-2 text-left" onClick={() => setCatOpen((o) => !o)} title="Productcatalogus in-/uitklappen">
-            <span className="text-sm font-medium">📦 Productcatalogus</span>
-            <span className="text-xs text-stone-400">{products.length}</span>
-            <span className="ml-auto text-xs text-stone-400">{catOpen ? "▾" : "▸"}</span>
-          </button>
+      {SectionCard({ title: t("📦 Productcatalogus"), count: products.length, toggleTitle: "Productcatalogus in-/uitklappen", open: catOpen, onToggle: () => setCatOpen((o) => !o), infoBtn: infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.")), right: <span>
           {catOpen && (
             <button type="button" className={`chip${mergePickMode ? " on" : ""}`} title="Producten zelf selecteren om samen te voegen" onClick={() => setMergePickMode((m) => !m)}>☑ Selecteer</button>
           )}
           {catOpen && mergeSelect.length >= 2 && (
             <button type="button" className="chip on" title="Geselecteerde producten samenvoegen" onClick={startMerge}>{t("Samenvoegen… ({n})", { n: mergeSelect.length })}</button>
           )}
-          {infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags."))}
-        </div>
-        {catOpen && (
+        </span>, content: () => (<div>
         <div>
         <div className="searchbar" style={{ boxShadow: "none" }}>
           <span className="sicon">🔍</span>
@@ -377,8 +373,8 @@ export function createSettingsTab(ctx) {
         )}
         <div className="text-xs text-stone-400 mt-1">{filteredProducts.length} van {products.length} producten · A–Z</div>
         </div>
-        )}
       </div>
+      ) })}
     </div>
   );
 

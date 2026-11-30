@@ -80,12 +80,17 @@ function make(seed) {
     });
     return out;
   };
+  const findBtnByTitle = (tt) => {
+    let f = null;
+    walk(render(), (n) => { if (!f && n && n.type === "button" && String(n.props.title || "") === tt) f = n; });
+    return f;
+  };
   const openDateSheet = () => {
-    const b = findButton("Kies een datum");
+    const b = findBtnByTitle("Kies een datum");
     if (b) b.props.onClick();
   };
   render();
-  return { m, render, walk, findTab, findButton, openDateSheet, settingsState, menuByDateState, weekEntries, weekStartDay, dayDates, calCells, lockButtons, html: () => JSON.stringify(serialize(render())) };
+  return { m, render, walk, findTab, findButton, findBtnByTitle, openDateSheet, settingsState, menuByDateState, weekEntries, weekStartDay, dayDates, calCells, lockButtons, html: () => JSON.stringify(serialize(render())) };
 }
 
 // 1. Bij openen start het weekmenu in de huidige week; vandaag is gehighlight.
@@ -97,7 +102,7 @@ function make(seed) {
   const dates = t.dayDates();
   check("bij openen toont de week de 7 datums van de huidige week", dates.length === 7 && dates.every((d, i) => d.slice(0, 5) === dayShort(keys[i])));
   check("vandaag gemarkeerd in de daglijst", dates[keys.indexOf(today)].indexOf("vandaag") !== -1);
-  check("weekmenu-tab toont alleen vandaag + knop 'Kies een datum'", !!t.findButton("Kies een datum"));
+  check("weekmenu-tab toont titelbalk met knop 'Kies een datum' (iconbtn 📅, ADR-036)", !!t.findBtnByTitle("Kies een datum"));
   check("zonder sheet geen kalendercellen op de tab", t.calCells().length === 0);
   t.openDateSheet();
   const cells = t.calCells();

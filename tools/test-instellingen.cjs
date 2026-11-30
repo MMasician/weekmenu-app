@@ -120,6 +120,9 @@ function make(seed) {
   check("geen run-labels meer op de boodschappenlijst (Run A/Run B uit seed genegeerd)", sh.indexOf("Run A") === -1 && sh.indexOf("Run B") === -1);
   check("geen Prijzen-tab meer", !t.findTab("Prijzen"));
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: sectie 'Supermarkten' openen (initieel ingeklapt)
+  const smBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Supermarkten") !== -1) f = n; }); return f; })();
+  if (smBtn) smBtn.props.onClick();
   const ih = t.html();
   check("Instellingen: geen 'Boodschappenmomenten'-sectie meer", ih.indexOf("Boodschappenmomenten") === -1);
   check("Instellingen: 'Supermarkten' met per winkel 'standaard'", ih.indexOf("Supermarkten") !== -1 && ih.indexOf("standaard") !== -1);
@@ -156,6 +159,9 @@ function make(seed) {
 {
   const t = make({});
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: secties initieel ingeklapt — 'Huishouden' eerst openen
+  const huBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Huishouden") !== -1) f = n; }); return f; })();
+  if (huBtn) huBtn.props.onClick();
   let weekSel = /** @type {any} */ (null);
   t.walk(t.render(), (n) => {
     if (n && n.type === "select" && !weekSel) weekSel = n; // in de Instellingen-tab is dit de weekstart-select
@@ -168,6 +174,10 @@ function make(seed) {
   check("menu toont week vanaf maandag", t.dayLabels()[0] === "Maandag" && t.dayLabels()[6] === "Zondag");
 
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: sectie 'Eetpatroon' openen (initieel ingeklapt)
+  const eeBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Eetpatroon") !== -1) f = n; }); return f; })();
+  if (eeBtn) eeBtn.props.onClick();
+
   let vegaInput = /** @type {any} */ (null);
   t.walk(t.render(), (n) => {
     if (n && n.type === "input" && n.props.type === "number" && String(n.props.max) === "7") vegaInput = n;
@@ -227,6 +237,10 @@ function make(seed) {
   t.render();
   check("#42: takeawayLinks default leeg in settings", Array.isArray((t.settingsState() || {}).takeawayLinks) && t.settingsState().takeawayLinks.length === 0);
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: sectie 'Afhaalmaaltijden' openen (initieel ingeklapt)
+  const afBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Afhaalmaaltijden") !== -1) f = n; }); return f; })();
+  if (afBtn) afBtn.props.onClick();
+
   let h = t.html();
   check("#42: kaart 'Afhaalmaaltijden (bestelsites)' aanwezig", h.indexOf("Afhaalmaaltijden") !== -1);
   const addBtn = t.findButton("+ Bestelsite toevoegen");
@@ -260,8 +274,11 @@ function make(seed) {
   t.render();
   check("#40: default theme 'standaard' in settings", t.settingsState().theme === "standaard");
   t.findTab("Instellingen").props.onClick();
+  // ADR-036: sectie 'Weergave' openen (initieel ingeklapt)
+  const weBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "klaphead" && JSON.stringify(n.children || []).indexOf("Weergave") !== -1) f = n; }); return f; })();
+  if (weBtn) weBtn.props.onClick();
   const h = t.html();
-  check("#40: kaart 'Weergave' met 5 thema-radio's (name=theme)", h.indexOf("Weergave") !== -1 && (h.match(/"name":"theme"/g) || []).length === 5);
+  check("#40: sectie 'Weergave' met 5 thema-radio's (name=theme) na uitklappen", h.indexOf("Weergave") !== -1 && (h.match(/"name":"theme"/g) || []).length === 5);
   const rootTheme = (() => { let v = null; t.walk(t.render(), (n) => { if (!v && n && n.props && n.props["data-theme"]) v = n.props["data-theme"]; }); return v; })();
   check("#40: root-element draagt data-theme='standaard'", rootTheme === "standaard");
   const radios = [];

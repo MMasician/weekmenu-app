@@ -26,7 +26,7 @@ const { t } = __imp8;
 // de hele boom kan uitvouwen; alle hooks blijven in useAppStore.
 module.exports.default = function App() {
   const ctx = useAppStore();
-  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
+  const { settings, tab, goTab, totalItems, doneItems, mergeGroup, splitFor, pnToast, undoMerge, setPnToast, onDishFotoFile, importShareFile, dateSheetOpen, rulesSheetOpen, deviationKey } = ctx;
   const tabIcons = THEME_TAB_ICONS[settings.theme] || THEME_TAB_ICONS.standaard; // #40: feestthema's eigen iconen
   const tabs = [
     { key: "menu", label: t("Weekmenu"), icon: tabIcons.menu },
@@ -45,10 +45,10 @@ module.exports.default = function App() {
 
   return (
     /*#__PURE__*/React.createElement("div", { "className": "min-h-screen bg-stone-50 text-stone-800", "data-theme": settings.theme }, /*#__PURE__*/React.createElement("div", { "className": "mx-auto max-w-2xl px-4 pb-16" }, /*#__PURE__*/React.createElement("header", { "className": "pt-6 pb-3 flex items-center justify-between" }, /*#__PURE__*/React.createElement("h1", { "className": "text-2xl font-bold" }, __t("Weekmenu & Boodschappen")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, t("{n} eters", { n: settings.householdSize }))), /*#__PURE__*/React.createElement("nav", { "className": "flex gap-1 bg-white rounded-xl p-1 shadow-sm mb-4 sticky top-2 z-10" }, tabs.map((tb) => (
-            /*#__PURE__*/React.createElement("button", { "key": tb.key, "onClick": () => goTab(tb.key), "title": tb.label, "aria-label": tb.label, "className": `tabbtn ${tab === tb.key ? "bg-stone-800 text-white" : "text-stone-500 hover:bg-stone-100"}` }, /*#__PURE__*/React.createElement("span", { "className": "tabicon" }, tb.icon), tab === tb.key && /*#__PURE__*/React.createElement("span", { "className": "tablabel" }, tb.label), tb.key === "shopping" && totalItems > 0 && (
+            /*#__PURE__*/React.createElement("button", { "key": tb.key, "onClick": () => goTab(tb.key), "title": tb.label, "aria-label": tb.label, "className": `tabbtn ${tab === tb.key ? "bg-stone-800 text-white" : "text-stone-500 hover:bg-stone-100"}` }, /*#__PURE__*/React.createElement("span", { "className": "tabicon" }, String(tb.icon).indexOf("<svg") === 0 ? /*#__PURE__*/React.createElement("span", { "dangerouslySetInnerHTML": { __html: tb.icon } }) : tb.icon), tab === tb.key && /*#__PURE__*/React.createElement("span", { "className": "tablabel" }, tb.label), tb.key === "shopping" && totalItems > 0 && (
                 /*#__PURE__*/React.createElement("span", { "className": "tabbadge", "title": t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems }) }, `${doneItems}/${totalItems}`)
               ))
-          ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), mergeGroup && settingsViews.renderMergeSheet(), splitFor && settingsViews.renderSplitSheet(), offViews.renderOffSheets(), pnToast && (
+          ))), /*#__PURE__*/React.createElement("input", { "id": "dish-foto-input", "type": "file", "accept": "image/*", "style": { display: "none" }, "onChange": onDishFotoFile }), /*#__PURE__*/React.createElement("input", { "id": "import-file-input", "type": "file", "accept": "application/json,.json", "style": { display: "none" }, "onChange": (e) => { if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; } }), mergeGroup && settingsViews.renderMergeSheet(), splitFor && settingsViews.renderSplitSheet(), offViews.renderOffSheets(), pnToast && (
           /*#__PURE__*/React.createElement("div", { "style": { position: "fixed", bottom: "1rem", left: "50%", transform: "translateX(-50%)", zIndex: 60, background: "#292524", color: "#fff", borderRadius: "0.75rem", padding: "0.5rem 0.9rem", display: "flex", gap: "0.6rem", alignItems: "center", fontSize: "0.85rem" } }, /*#__PURE__*/React.createElement("span", null, pnToast.msg), pnToast.canUndo && /*#__PURE__*/React.createElement("button", { "onClick": undoMerge, "style": { color: "#fbbf24" }, "title": t("Wijziging terugdraaien") }, "⟲"), /*#__PURE__*/React.createElement("button", { "onClick": () => setPnToast(null), "style": { color: "#d6d3d1" }, "title": t("Melding sluiten (wijziging blijft)") }, "✕"))
         ), tab === "menu" && menuViews.renderMenuTab(), tab === "recipes" && recipesViews.renderRecipesTab(), tab === "stock" && stockViews.renderStockTab(), tab === "shopping" && shoppingViews.renderShoppingTab(), tab === "settings" && settingsViews.renderSettingsTab(), tab === "settings" && settingsViews.renderDelenSheets(), tab === "menu" && dateSheetOpen && menuViews.renderDateSheet(), tab === "menu" && rulesSheetOpen && menuViews.renderRulesSheet(), tab === "menu" && deviationKey && menuViews.renderDeviationSheet()))
   );
@@ -159,6 +159,10 @@ function useAppStore() {
   const [prodQuery, setProdQuery] = useState("");
   const [catOpen, setCatOpen] = useState(false); // #44: productcatalogus initieel ingeklapt (vluchtig)
   const [catFilters, setCatFilters] = useState([]); // #44: actieve categorie-filters (leeg = alle)
+  // ADR-036: instellingen-secties (behalve catalogus = catOpen) initieel ingeklapt; pulldown in titelbalk
+  const [secOpen, setSecOpen] = useState({}); // sectie-sleutel -> bool
+  const toggleSec = (key) => setSecOpen((o) => ({ ...o, [key]: !o[key] }));
+  const [uiMenu, setUiMenu] = useState(null); // ADR-036: pulldown in instellingen-titelbalk: null | "deel" | "taal"
   // ---- issue #80: handmatig mergen/splitsen + of-relaties (ADR-025; opvolger van #59) ----
   const [mergeGroup, setMergeGroup] = useState(null); // handmatig geselecteerde producten in de merge-sheet
   const [mergeKanjerId, setMergeKanjerId] = useState(null);
@@ -1967,7 +1971,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleTagFilter, topTags, totalItems, ttCtx, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -3041,6 +3045,17 @@ module.exports.default = {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN uit veld)",
   "fetch GET search (oude params)": "fetch GET search (oude params)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Deelopties",
+  "Exporteer…": "Exporteer…",
+  "Importeer…": "Importeer…",
+  "Uitleg over delen": "Uitleg over delen",
+  "Standaard": "Standaard",
+  "Donker": "Donker",
+  "Roze": "Roze",
+  "🎁 Sinterklaas": "🎁 Sinterklaas",
+  "🎄 Kerstmis": "🎄 Kerstmis",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.",
 };
 
 },
@@ -3542,6 +3557,17 @@ module.exports.default = {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN from field)",
   "fetch GET search (oude params)": "fetch GET search (old params)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Share options",
+  "Exporteer…": "Export…",
+  "Importeer…": "Import…",
+  "Uitleg over delen": "About sharing",
+  "Standaard": "Standard",
+  "Donker": "Dark",
+  "Roze": "Pink",
+  "🎁 Sinterklaas": "🎁 St. Nicholas",
+  "🎄 Kerstmis": "🎄 Christmas",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "How the week menu works: per day you type a dish or pick one from the recipes. Lock a day with the padlock to keep it and see which ingredients it needs; with 📅 you pick another week. “Generate week menu” builds a whole week based on your settings.",
 };
 
 },
@@ -4043,6 +4069,17 @@ module.exports.default = {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN du champ)",
   "fetch GET search (oude params)": "fetch GET search (anciens paramètres)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Options de partage",
+  "Exporteer…": "Exporter…",
+  "Importeer…": "Importer…",
+  "Uitleg over delen": "À propos du partage",
+  "Standaard": "Standard",
+  "Donker": "Sombre",
+  "Roze": "Rose",
+  "🎁 Sinterklaas": "🎁 Saint-Nicolas",
+  "🎄 Kerstmis": "🎄 Noël",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "Fonctionnement du menu de la semaine : chaque jour, vous tapez un plat ou vous choisissez dans les recettes. Verrouillez un jour avec le cadenas pour le conserver et voir ses ingrédients ; avec 📅 vous choisissez une autre semaine. « Générer le menu de la semaine » compose une semaine entière selon vos réglages.",
 };
 
 },
@@ -4544,6 +4581,17 @@ module.exports.default = {
   "fetch GET product (EAN uit veld)": "fetch GET product (EAN aus Feld)",
   "fetch GET search (oude params)": "fetch GET search (alte Parameter)",
   "fetch GET search (v2 api)": "fetch GET search (v2 api)",
+
+  "Deelopties": "Teilen-Optionen",
+  "Exporteer…": "Exportieren…",
+  "Importeer…": "Importieren…",
+  "Uitleg over delen": "Über das Teilen",
+  "Standaard": "Standard",
+  "Donker": "Dunkel",
+  "Roze": "Rosa",
+  "🎁 Sinterklaas": "🎁 Nikolaus",
+  "🎄 Kerstmis": "🎄 Weihnachten",
+  "Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.": "So funktioniert das Wochenmenü: Pro Tag gibst du ein Gericht ein oder wählst eines aus den Rezepten. Sperre einen Tag mit dem Schloss, um ihn zu behalten und seine Zutaten zu sehen; mit 📅 wählst du eine andere Woche. „Wochenmenü generieren“ stellt eine ganze Woche anhand deiner Einstellungen zusammen.",
 };
 
 },
@@ -4608,9 +4656,17 @@ const THEMES = [
   { key: "kerstmis", label: "\uD83C\uDF84 Kerstmis", dots: ["#7f1d1d", "#166534", "#fbbf24"] },
 ];
 const THEME_KEYS = THEMES.map((t) => t.key);
+// ADR-036: sinterklaas-settings-icoon is een puntige mijter met geel kruis (inline SVG,
+// geen kerstman-emoji). App.jsx rendert een string die met "<svg" begint als inline SVG.
+const SINTERKLAAS_MIJTER_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="1.05em" height="1.05em">' +
+  '<path d="M3 14 L3 6.5 Q3 1.5 8 1.5 Q13 1.5 13 6.5 L13 14 Z" fill="#fafaf9" stroke="#dc2626" stroke-width="1.1"/>' +
+  '<rect x="7.2" y="3.6" width="1.6" height="7.4" fill="#fbbf24"/>' +
+  '<rect x="4.9" y="6" width="6.2" height="1.6" fill="#fbbf24"/>' +
+  '<rect x="2.6" y="13" width="10.8" height="2.2" rx="1.1" fill="#dc2626"/></svg>';
 const THEME_TAB_ICONS = {
   standaard: { menu: "\uD83D\uDCC5", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: "\u2699\uFE0F" },
-  sinterklaas: { menu: "\uD83C\uDF81", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: "\uD83C\uDF85" },
+  sinterklaas: { menu: "\uD83C\uDF81", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83D\uDED2", settings: SINTERKLAAS_MIJTER_SVG },
   kerstmis: { menu: "\uD83C\uDF84", recipes: "\uD83D\uDCD6", stock: "\uD83D\uDCE6", shopping: "\uD83C\uDF81", settings: "\u2699\uFE0F" },
 };
 const THEME_META = { standaard: "#059669", donker: "#1c1917", roze: "#db2777", sinterklaas: "#2e1065", kerstmis: "#7f1d1d" };
@@ -4673,6 +4729,7 @@ exports.SHOP_CATS_DEFAULT = SHOP_CATS_DEFAULT;
 exports.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 exports.THEMES = THEMES;
 exports.THEME_KEYS = THEME_KEYS;
+exports.SINTERKLAAS_MIJTER_SVG = SINTERKLAAS_MIJTER_SVG;
 exports.THEME_TAB_ICONS = THEME_TAB_ICONS;
 exports.THEME_META = THEME_META;
 exports.normalizeDayList = normalizeDayList;
@@ -4945,6 +5002,52 @@ function highlightMatch(name, q) {
   );
 }
 
+// ---- ADR-036: gedeelde componenten voor een consistente look-and-feel over alle tabs ----
+
+// Titelbalk per tab: titel links (truncate, dus nooit overlap met de iconen rechts).
+function TitleBar({ title, icons }) {
+  return (
+    /*#__PURE__*/React.createElement("div", { "className": "titlebar" }, /*#__PURE__*/React.createElement("span", { "className": "tt" }, title), /*#__PURE__*/React.createElement("span", { "className": "tb-icons" }, icons))
+  );
+}
+
+// Vlag-icoon als inline SVG (werkt offline en op elk platform; emoji-vlaggen tonen
+// op sommige platformen, bijv. Windows, alleen twee letters).
+let flagSeq = 0;
+function FlagIcon({ code, w = 20, h = 14 }) {
+  const flagCode = code === "en" ? "gb" : code; // LANGUAGES gebruikt "en" voor English
+  const id = "fl-" + flagCode + "-" + flagSeq++;
+  const clip = /*#__PURE__*/React.createElement("clipPath", { "id": id }, /*#__PURE__*/React.createElement("rect", { "width": w, "height": h, "rx": "3" }));
+  const border = /*#__PURE__*/React.createElement("rect", { "width": w, "height": h, "rx": "3", "fill": "none", "stroke": "rgba(0,0,0,.3)" });
+  let body;
+  if (flagCode === "gb") {
+    body = (
+      /*#__PURE__*/React.createElement("g", { "clipPath": `url(#${id})` }, /*#__PURE__*/React.createElement("rect", { "width": w, "height": h, "fill": "#012169" }), /*#__PURE__*/React.createElement("path", { "d": `M0 0 L${w} ${h} M${w} 0 L0 ${h}`, "stroke": "#ffffff", "strokeWidth": h * 0.3 }), /*#__PURE__*/React.createElement("path", { "d": `M0 0 L${w} ${h} M${w} 0 L0 ${h}`, "stroke": "#C8102E", "strokeWidth": h * 0.12 }), /*#__PURE__*/React.createElement("rect", { "x": w / 2 - w * 0.17, "width": w * 0.34, "height": h, "fill": "#ffffff" }), /*#__PURE__*/React.createElement("rect", { "y": h / 2 - h * 0.2, "width": w, "height": h * 0.4, "fill": "#ffffff" }), /*#__PURE__*/React.createElement("rect", { "x": w / 2 - w * 0.1, "width": w * 0.2, "height": h, "fill": "#C8102E" }), /*#__PURE__*/React.createElement("rect", { "y": h / 2 - h * 0.11, "width": w, "height": h * 0.22, "fill": "#C8102E" }))
+    );
+  } else {
+    const stripes = { nl: ["#AE1C28", "#ffffff", "#21468B"], fr: ["#0055A4", "#ffffff", "#EF4135"], de: ["#1c1917", "#DD0000", "#FFCE00"] };
+    const s = stripes[flagCode] || stripes.nl;
+    const horiz = flagCode === "nl" || flagCode === "de";
+    body = (
+      /*#__PURE__*/React.createElement("g", { "clipPath": `url(#${id})` }, s.map((c, i) =>
+          horiz ? /*#__PURE__*/React.createElement("rect", { "key": i, "y": (h / 3) * i, "width": w, "height": h / 3, "fill": c })
+                : /*#__PURE__*/React.createElement("rect", { "key": i, "x": (w / 3) * i, "width": w / 3, "height": h, "fill": c })
+        ))
+    );
+  }
+  return (
+    /*#__PURE__*/React.createElement("svg", { "className": "flagicon", "width": w, "height": h, "viewBox": `0 0 ${w} ${h}` }, /*#__PURE__*/React.createElement("defs", null, clip), body, border)
+  );
+}
+
+// Inklapbare sectiekaart (Instellingen): klaprij-kop + inhoud alleen als open.
+// `right` = extra knoppen rechts in de kop (buiten de klapknop, dus geen geneste buttons).
+function SectionCard({ title, count = null, infoBtn = null, open, onToggle, toggleTitle = null, right = null, content }) {
+  return (
+    /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "klaprow" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "klaphead", "onClick": onToggle, "title": toggleTitle || (open ? "Inklappen" : "Uitklappen") }, /*#__PURE__*/React.createElement("span", { "className": "chev" }, open ? "\u25BE" : "\u25B8"), /*#__PURE__*/React.createElement("span", { "className": "kt" }, title), count != null && /*#__PURE__*/React.createElement("span", { "className": "kc" }, count)), /*#__PURE__*/React.createElement("span", { "className": "kright" }, right, infoBtn)), open && /*#__PURE__*/React.createElement("div", { "className": "mt-2" }, content()))
+  );
+}
+
 // ---- schalen van hoeveelheden per dag (ADR-012) ----
 // factor = eters die dag / householdSize. Alleen "<getal> <eenheid>..." schaalt mee;
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.
@@ -5143,6 +5246,9 @@ function createOffSheets(ctx) {
 
 exports.makeInfoBtn = makeInfoBtn;
 exports.highlightMatch = highlightMatch;
+exports.TitleBar = TitleBar;
+exports.FlagIcon = FlagIcon;
+exports.SectionCard = SectionCard;
 exports.createSharedViews = createSharedViews;
 exports.createOffSheets = createOffSheets;
 },
@@ -5150,7 +5256,7 @@ exports.createOffSheets = createOffSheets;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews } = __imp0;
+const { createSharedViews, makeInfoBtn, TitleBar } = __imp0;
 const __imp1 = require("../domain/catalog.js");
 const { fmtFactor, ingLabel, matchRecipes } = __imp1;
 const __imp2 = require("../domain/dates.js");
@@ -5160,14 +5266,18 @@ const { dayNames, monthNames, t } = __imp3;
 const __imp4 = require("./components.jsx");
 const { highlightMatch } = __imp4;
 const __imp5 = require("./labels.js");
-const { CAT_LABEL, CAT_STYLE, TIME_LABEL, TIME_STYLE } = __imp5;
+const { CAT_LABEL, CAT_STYLE, TIME_LABEL } = __imp5;
 
 function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderMenuTab = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between gap-2" }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 font-medium tracking-wide" }, __t("VANDAAG")), /*#__PURE__*/React.createElement("div", { "className": "text-2xl font-bold" }, todayLabel)), /*#__PURE__*/React.createElement("button", { "onClick": () => setDateSheetOpen(true), "className": "shrink-0 px-3 py-2 border rounded-lg text-sm text-stone-600 bg-white" }, __t("📅 Kies een datum ▾"))), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, __t("Week van "), weekLabel), /*#__PURE__*/React.createElement("button", { "onClick": generateMenu, "className": "w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl mt-3" }, __t("Genereer weekmenu"))), /*#__PURE__*/React.createElement("div", { "className": "space-y-2" }, days.map((day, i) => {
+    /*#__PURE__*/React.createElement("div", null, TitleBar({ title: t("Weekmenu") + " · Week van " + weekLabel, icons: [
+        /*#__PURE__*/React.createElement("button", { "key": "cal", "type": "button", "className": "iconbtn", "title": t("Kies een datum"), "onClick": () => setDateSheetOpen(true) }, "📅"),
+        infoBtn("weekmenu", t("Zo werkt het weekmenu: per dag typ je een gerecht of kies je uit de recepten. Vergrendel een dag met het slot om hem te bewaren en te zien welke ingrediënten erbij horen; met 📅 kies je een andere week. Met “Genereer weekmenu” stel je een hele week samen op basis van je instellingen.")),
+      ] }), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 font-medium tracking-wide" }, __t("VANDAAG")), /*#__PURE__*/React.createElement("div", { "className": "text-2xl font-bold" }, todayLabel), /*#__PURE__*/React.createElement("button", { "onClick": generateMenu, "className": "btn-primary w-full py-2.5 text-sm mt-3" }, __t("Genereer weekmenu"))), /*#__PURE__*/React.createElement("div", { "className": "space-y-2" }, days.map((day, i) => {
           const key = weekKeys[i];
           const entry = weekEntries[i];
           const r = entry && entry.id ? byId[entry.id] : null;
@@ -5212,8 +5322,6 @@ function createMenuTab(ctx) {
                       }
                     } }), isCustom && (
                     /*#__PURE__*/React.createElement("div", { "className": "mt-0.5" }, /*#__PURE__*/React.createElement("span", { "className": "tag-free" }, __t("📍 geen boodschappen")))
-                  ), !isCustom && r && (
-                    /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-0.5" }, /*#__PURE__*/React.createElement("span", { "className": `inline-block px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `inline-block px-1.5 rounded ${TIME_STYLE[r.timeCat || "normaal"]}` }, TIME_LABEL[r.timeCat || "normaal"]))
                   ), suggestions.length > 0 && (
                     /*#__PURE__*/React.createElement("div", { "className": "suggest-list" }, suggestions.map((s, si) => (
                         /*#__PURE__*/React.createElement("div", { "key": s.id, "className": `suggest-item${si === activeSuggest ? " active" : ""}`, "onMouseDown": (e) => {
@@ -5229,7 +5337,9 @@ function createMenuTab(ctx) {
                 ), isToday && (
                   /*#__PURE__*/React.createElement("button", { "className": "shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center bg-stone-100 text-stone-500", "title": __t("Afwijking van het weekplan (geen/weinig energie vandaag)"), "onClick": () => { setDeviationKey(key); setDevTab("instant"); setDevPick({}); } }, "🪫")
                 ), /*#__PURE__*/React.createElement("button", { "title": entry && entry.locked ? t("Ontgrendelen") : t("Vergrendelen"), "onClick": () => entry && setDay(i, { ...entry, locked: !entry.locked }), "className": `shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center ${entry && entry.locked ? "bg-amber-100 text-amber-700" : "bg-stone-100 text-stone-400"}` }, entry && entry.locked ? "🔒" : "🔓")), openDay === key && entry && entry.locked && r && (
-                /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2" }, (r.ingredients || []).filter(Boolean).map((ing, ii) => {
+                /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "metarow mb-2" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((tg) => (
+                      /*#__PURE__*/React.createElement("span", { "key": tg, "className": "tag" }, tg)
+                    ))), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2" }, (r.ingredients || []).filter(Boolean).map((ing, ii) => {
                       const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
                       return (
                         /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "prodchip", "onClick": () => p && openProdCard("menu-" + key, p.id) }, ingLabel(ing, prodById))
@@ -5377,7 +5487,7 @@ exports.TIME_STYLE = TIME_STYLE;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews } = __imp0;
+const { createSharedViews, TitleBar } = __imp0;
 const __imp1 = require("../domain/catalog.js");
 const { ingLabel } = __imp1;
 const __imp2 = require("../domain/dates.js");
@@ -5399,14 +5509,14 @@ function createRecipesTab(ctx) {
     const isEdit = editRecipe === r.id; // bewerkmodus via ✏️ (ADR-018)
     const lastKey = lastEaten[r.id] || null;
     return (
-      /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "bg-white rounded-xl shadow-sm overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "onClick": () => { setOpenRecipe(isOpen ? null : r.id); if (!isOpen) { setEditRecipe(null); void ensureDishFoto(r.id); } setTagDraft(""); }, "className": "flex-1 text-left min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between gap-2" }, /*#__PURE__*/React.createElement("span", { "className": "font-medium text-sm flex items-center gap-2" }, dishImgs[r.id] && /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": "", "style": { width: "1.75rem", height: "1.75rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 } }), r.name, inMenu && /*#__PURE__*/React.createElement("span", { "className": "ml-2 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full" }, __t("deze week")), (r.ingredients || []).filter(Boolean).length === 0 && (
-                  /*#__PURE__*/React.createElement("span", { "className": "ml-1.5 text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full" }, __t("geen ingredienten bekend"))
-                )), /*#__PURE__*/React.createElement("span", { "className": "text-stone-400 text-xs shrink-0" }, isOpen || isEdit ? "▴" : "▾")), /*#__PURE__*/React.createElement("div", { "className": "metarow" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((t) => (
-                /*#__PURE__*/React.createElement("span", { "key": t, "className": "tag" }, t)
-              )), sortLast && (
-                /*#__PURE__*/React.createElement("span", { "className": `last${lastKey ? "" : " unknown"}`, "title": lastKey ? t("Laatst gegeten: {datum}", { datum: lastKey }) : t("Nog nooit vergrendeld gegeten") }, `🕒 ${agoLabel(lastKey, todayKey)}`)
-              ))), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Recept bewerken"), "onClick": () => { setEditRecipe(isEdit ? null : r.id); setOpenRecipe(null); setTagDraft(""); void ensureDishFoto(r.id); } }, "✏️"), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Toevoegen aan een onvergrendelde dag van deze week"), "onClick": () => setDaySheetRecipe(r) }, "📅")), isOpen && !isEdit && (
-          /*#__PURE__*/React.createElement("div", { "className": "px-3 pb-3 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1 mt-2" }, __t("Ingrediënten")), (r.ingredients || []).filter(Boolean).length > 0 ? (
+      /*#__PURE__*/React.createElement("div", { "key": r.id, "className": "bg-white rounded-xl shadow-sm overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "onClick": () => { setOpenRecipe(isOpen ? null : r.id); if (!isOpen) { setEditRecipe(null); void ensureDishFoto(r.id); } setTagDraft(""); }, "className": "flex-1 text-left min-w-0" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between gap-2" }, /*#__PURE__*/React.createElement("span", { "className": "font-medium text-sm flex items-center gap-2 min-w-0" }, dishImgs[r.id] && /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": "", "style": { width: "2.5rem", height: "2.5rem", borderRadius: "0.5rem", objectFit: "cover", flexShrink: 0 } }), /*#__PURE__*/React.createElement("span", { "className": "truncate" }, r.name)), /*#__PURE__*/React.createElement("span", { "className": "text-stone-400 text-xs shrink-0" }, isOpen || isEdit ? "▴" : "▾"))), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Recept bewerken"), "onClick": () => { setEditRecipe(isEdit ? null : r.id); setOpenRecipe(null); setTagDraft(""); void ensureDishFoto(r.id); } }, "✏️"), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Toevoegen aan een onvergrendelde dag van deze week"), "onClick": () => setDaySheetRecipe(r) }, "📅")), isOpen && !isEdit && (
+          /*#__PURE__*/React.createElement("div", { "className": "px-3 pb-3 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "metarow mt-2 mb-2" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((tg) => (
+                /*#__PURE__*/React.createElement("span", { "key": tg, "className": "tag" }, tg)
+              )), inMenu && /*#__PURE__*/React.createElement("span", { "className": "text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full" }, __t("deze week")), (r.ingredients || []).filter(Boolean).length === 0 && (
+                /*#__PURE__*/React.createElement("span", { "className": "text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full" }, __t("geen ingredienten bekend"))
+              ), sortLast && (
+                /*#__PURE__*/React.createElement("span", { "className": `last${lastKey ? "" : " unknown"}`, "title": lastKey ? t("Laatst gegeten: {datum}", { datum: lastKey }) : t("Nog nooit vergrendeld gegeten") }, `🔒 ${agoLabel(lastKey, todayKey)}`)
+              )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), (r.ingredients || []).filter(Boolean).length > 0 ? (
               /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2" }, (r.ingredients || []).filter(Boolean).map((ing, ii) => {
                   const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
                   return (
@@ -5439,17 +5549,20 @@ function createRecipesTab(ctx) {
   const renderRecipesTab = () => (
     /*#__PURE__*/React.createElement("div", null, recipeInfoOpen && (
         /*#__PURE__*/React.createElement("div", { "className": "mb-2 text-xs text-stone-500" }, __t("Zoek op receptnaam en filter op bereidingstijd, ingrediënt of tag(s). Tik op een recept om naam, categorie, bereidingstijd, tags, ingrediënten en bereiding te bewerken. Alles wordt lokaal op je toestel opgeslagen; met exporteren/importeren deel je de lijst als JSON."))
-      ), /*#__PURE__*/React.createElement("div", { "className": "searchbar" }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": recipeQuery, "placeholder": __t("Zoek op receptnaam…"), "onChange": (e) => setRecipeQuery(e.target.value) }), recipeQuery !== "" && (
+      ), TitleBar({ title: t("Recepten") + " · " + recipes.length, icons: [
+        /*#__PURE__*/React.createElement("button", { "key": "add", "type": "button", "className": "iconbtn", "title": t("Recept toevoegen"), "onClick": () => setAddSheetOpen(true) }, "＋"),
+        /*#__PURE__*/React.createElement("button", { "key": "filter", "type": "button", "className": `iconbtn${filterSheetOpen ? " on" : ""}`, "title": t("Filters"), "onClick": () => setFilterSheetOpen(true) }, "⚙️"),
+        /*#__PURE__*/React.createElement("span", { "key": "sort", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": `iconbtn${sortMenuOpen ? " on" : ""}`, "title": t("Sorteren"), "onClick": () => setSortMenuOpen((v) => !v) }, "⇅"), sortMenuOpen && (
+            /*#__PURE__*/React.createElement("div", { "className": "sortmenu" }, /*#__PURE__*/React.createElement("button", { "className": recipeSort === "naam" ? "on" : "", "onClick": () => { setRecipeSort("naam"); setSortMenuOpen(false); } }, __t("✓ Naam (A–Z)")), /*#__PURE__*/React.createElement("button", { "className": recipeSort === "laatst" ? "on" : "", "onClick": () => { setRecipeSort("laatst"); setSortMenuOpen(false); } }, __t("🔒 Laatst gegeten (langst geleden eerst)")))
+          )),
+        /*#__PURE__*/React.createElement("button", { "key": "info", "type": "button", "className": `iconbtn${recipeInfoOpen ? " on" : ""}`, "title": t("Hoe werkt zoeken en filteren?"), "onClick": () => setRecipeInfoOpen((v) => !v) }, "ℹ️"),
+      ] }), /*#__PURE__*/React.createElement("div", { "className": "searchbar mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": recipeQuery, "placeholder": __t("Zoek op receptnaam…"), "onChange": (e) => setRecipeQuery(e.target.value) }), recipeQuery !== "" && (
           /*#__PURE__*/React.createElement("button", { "className": "sicon", "title": __t("Zoekopdracht wissen"), "onClick": () => setRecipeQuery("") }, "✕")
-        ), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Hoe werkt zoeken en filteren?"), "onClick": () => setRecipeInfoOpen((v) => !v) }, "ℹ️"), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Recept toevoegen"), "onClick": () => setAddSheetOpen(true) }, "＋")), /*#__PURE__*/React.createElement("div", { "className": "filterrow" }, ["alle", ...TIME_CATS].map((tc) => (
+        )), /*#__PURE__*/React.createElement("div", { "className": "filterrow" }, ["alle", ...TIME_CATS].map((tc) => (
           /*#__PURE__*/React.createElement("button", { "key": tc, "className": `chip${tc !== "alle" ? " " + tc : ""}${timeFilter === tc ? " on" : ""}`, "onClick": () => setTimeFilter(tc) }, tc === "alle" ? t("Alle") : timeLabelCap(tc))
         )), topTags.map((t) => (
           /*#__PURE__*/React.createElement("button", { "key": t, "className": `chip${tagFilters.includes(t) ? " on" : ""}`, "onClick": () => toggleTagFilter(t) }, `🏷 ${t}`)
-        )), allTags.length > topTags.length && (
-          /*#__PURE__*/React.createElement("button", { "className": "chip", "onClick": () => setFilterSheetOpen(true) }, `＋${allTags.length - topTags.length} meer ▾`)
-        ), /*#__PURE__*/React.createElement("span", { "className": "sortwrap", "style": { marginLeft: "auto" } }, /*#__PURE__*/React.createElement("button", { "className": "chip", "title": __t("Sorteren"), "onClick": () => setSortMenuOpen((v) => !v) }, __t("⇅ Sorteer ▾")), sortMenuOpen && (
-            /*#__PURE__*/React.createElement("div", { "className": "sortmenu" }, /*#__PURE__*/React.createElement("button", { "className": recipeSort === "naam" ? "on" : "", "onClick": () => { setRecipeSort("naam"); setSortMenuOpen(false); } }, __t("✓ Naam (A–Z)")), /*#__PURE__*/React.createElement("button", { "className": recipeSort === "laatst" ? "on" : "", "onClick": () => { setRecipeSort("laatst"); setSortMenuOpen(false); } }, __t("🕒 Laatst gegeten (langst geleden eerst)")))
-          )), /*#__PURE__*/React.createElement("button", { "className": "chip", "onClick": () => setFilterSheetOpen(true) }, __t("⚙ Filters ▾"))), (hasRecipeFilters || sortLast) && (
+        ))), (hasRecipeFilters || sortLast) && (
         /*#__PURE__*/React.createElement("div", { "className": "afilterrow" }, sortLast && (
             /*#__PURE__*/React.createElement("span", { "className": "afilter" }, t("🕒 Laatst gegeten") + " ", /*#__PURE__*/React.createElement("button", { "className": "x", "onClick": () => setRecipeSort("naam") }, __t("×")))
           ), rq !== "" && (
@@ -5506,29 +5619,29 @@ exports.createRecipesTab = createRecipesTab;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews } = __imp0;
+const { createSharedViews, TitleBar } = __imp0;
 const __imp1 = require("../domain/catalog.js");
 const { matchProducts } = __imp1;
-const __imp2 = require("../domain/stock.js");
-const { DEFAULT_LOCATIONS, defaultStock } = __imp2;
-const __imp3 = require("./components.jsx");
-const { highlightMatch } = __imp3;
-const __imp4 = require("../i18n/index.js");
-const { t } = __imp4;
+const __imp2 = require("./components.jsx");
+const { highlightMatch } = __imp2;
+const __imp3 = require("../i18n/index.js");
+const { t } = __imp3;
 
 function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStock, setStockInfoOpen, setStockLocations, stock, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-semibold text-stone-700" }, __t("Locaties")), /*#__PURE__*/React.createElement("span", { "className": "relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${stockInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de voorraad?"), "onClick": () => setStockInfoOpen((v) => !v) }, "ℹ️"), stockInfoOpen && (
+    /*#__PURE__*/React.createElement("div", null, TitleBar({ title: t("Voorraad"), icons: [
+        /*#__PURE__*/React.createElement("span", { "key": "info", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${stockInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de voorraad?"), "onClick": () => setStockInfoOpen((v) => !v) }, "ℹ️"), stockInfoOpen && (
             /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de voorraad?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.")), /*#__PURE__*/React.createElement("li", null, __t("Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).")), /*#__PURE__*/React.createElement("li", null, __t("Per product stel je de huidige voorraad in met −/+; de gewenste voorraad staat grijs erachter (“gewenst n”). Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan.")), /*#__PURE__*/React.createElement("li", null, __t("Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.")), /*#__PURE__*/React.createElement("li", null, __t("De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel betekent: daar wordt het bij voorkeur gehaald; prijsvergelijking heeft dan geen zin."))))
-          ))), stockLocations.map((loc) => {
+          )),
+      ] }), stockLocations.map((loc) => {
         const items = productsOf(loc.id);
         const open = !!openLocs[loc.id];
         const editing = editLoc === loc.id;
         return (
-          /*#__PURE__*/React.createElement("div", { "key": loc.id, "className": "bg-white rounded-xl shadow-sm mb-3 overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "className": "text-stone-400 text-xs w-4 shrink-0", "title": open ? "Inklappen" : "Uitklappen", "onClick": () => toggleLoc(loc.id) }, open ? "▾" : "▸"), /*#__PURE__*/React.createElement("button", { "className": "flex-1 text-left min-w-0 font-medium text-sm truncate", "onClick": () => toggleLoc(loc.id) }, loc.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": items.length === 1 ? t("{n} product", { n: items.length }) : t("{n} producten", { n: items.length }) }, items.length), /*#__PURE__*/React.createElement("button", { "className": `iconbtn${editing ? " on" : ""}`, "title": editing ? "Gewenste hoeveelheden niet meer bewerken" : "Gewenste hoeveelheden in deze locatie bewerken", "onClick": () => setEditLoc(editing ? null : loc.id) }, "✏️"), /*#__PURE__*/React.createElement("button", { "className": `delbtn${items.length ? " dis" : ""}`, "disabled": items.length > 0, "title": items.length ? "Verwijderen kan pas als er geen producten meer aan deze locatie hangen" : "Locatie verwijderen", "onClick": () => deleteLocation(loc.id) }, "🗑️")), open && (
+          /*#__PURE__*/React.createElement("div", { "key": loc.id, "className": "bg-white rounded-xl shadow-sm mb-3 overflow-hidden" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2.5" }, /*#__PURE__*/React.createElement("button", { "className": "text-stone-400 text-xs w-4 shrink-0", "title": open ? "Inklappen" : "Uitklappen", "onClick": () => toggleLoc(loc.id) }, open ? "▾" : "▸"), /*#__PURE__*/React.createElement("button", { "className": "flex-1 text-left min-w-0 font-medium text-sm truncate", "onClick": () => toggleLoc(loc.id) }, loc.name), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 shrink-0", "title": items.length === 1 ? t("{n} product", { n: items.length }) : t("{n} producten", { n: items.length }) }, items.length), /*#__PURE__*/React.createElement("button", { "className": `iconbtn bare${editing ? " on" : ""}`, "title": editing ? "Gewenste hoeveelheden niet meer bewerken" : "Gewenste hoeveelheden in deze locatie bewerken", "onClick": () => setEditLoc(editing ? null : loc.id) }, "✏️"), /*#__PURE__*/React.createElement("button", { "className": `delbtn${items.length ? " dis" : ""}`, "disabled": items.length > 0, "title": items.length ? "Verwijderen kan pas als er geen producten meer aan deze locatie hangen" : "Locatie verwijderen", "onClick": () => deleteLocation(loc.id) }, "🗑️")), open && (
               /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100" }, items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
@@ -5568,10 +5681,7 @@ function createStockTab(ctx) {
               setAddLocOpen(false);
               setNewLocName("");
             } }, "✕"))
-      ), /*#__PURE__*/React.createElement("button", { "className": "addcard", "onClick": () => setAddLocOpen((v) => !v) }, __t("＋ Locatie toevoegen")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-2 mt-4" }, /*#__PURE__*/React.createElement("button", { "onClick": () => setStock(stock.map((s) => ({ ...s, have: s.want }))), "className": "flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium" }, __t("✓ Alles aangevuld")), /*#__PURE__*/React.createElement("button", { "onClick": () => {
-            setStock(defaultStock());
-            setStockLocations(DEFAULT_LOCATIONS.map((l) => ({ ...l })));
-          }, "className": "py-2.5 px-4 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("Standaardlijst terug"))))
+      ), /*#__PURE__*/React.createElement("button", { "className": "addcard", "onClick": () => setAddLocOpen((v) => !v) }, __t("＋ Locatie toevoegen")))
   );
 
 
@@ -5584,7 +5694,7 @@ exports.createStockTab = createStockTab;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews, makeInfoBtn } = __imp0;
+const { createSharedViews, makeInfoBtn, TitleBar } = __imp0;
 const __imp1 = require("../domain/catalog.js");
 const { matchProducts } = __imp1;
 const __imp2 = require("../domain/dates.js");
@@ -5600,9 +5710,11 @@ function createShoppingTab(ctx) {
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderShoppingTab = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "flex items-center justify-between mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-semibold text-stone-700" }, `Boodschappenlijst · ${todayLabel}`), /*#__PURE__*/React.createElement("span", { "className": "flex gap-1.5 relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${shopInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de boodschappenlijst?"), "onClick": () => setShopInfoOpen((v) => !v) }, "ℹ️"), /*#__PURE__*/React.createElement("button", { "className": `iconbtn${catsOpen ? " on" : ""}`, "title": __t("Categorieën beheren"), "onClick": () => setCatsOpen((v) => !v) }, "⚙️"), shopInfoOpen && (
+    /*#__PURE__*/React.createElement("div", null, TitleBar({ title: `Boodschappenlijst · ${todayLabel}`, icons: [
+        /*#__PURE__*/React.createElement("span", { "key": "icons", "className": "flex gap-1.5 relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${shopInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de boodschappenlijst?"), "onClick": () => setShopInfoOpen((v) => !v) }, "ℹ️"), /*#__PURE__*/React.createElement("button", { "className": `iconbtn${catsOpen ? " on" : ""}`, "title": __t("Categorieën beheren"), "onClick": () => setCatsOpen((v) => !v) }, "⚙️"), shopInfoOpen && (
             /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de boodschappenlijst?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Bovenaan kies je voor hoeveel dagen je boodschappen doet en bij welke supermarkt(en). Artikelen met een winkelvoorkeur voor een andere supermarkt zie je niet.")), /*#__PURE__*/React.createElement("li", null, __t("De lijst is één platte lijst op categorie-volgorde (zie ⚙️) — ingrediënt, voorraad of extra artikel maakt niet uit.")), /*#__PURE__*/React.createElement("li", null, __t("Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.")), /*#__PURE__*/React.createElement("li", null, __t("Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen."))))
-          ))), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mb-4 px-1" }, /*#__PURE__*/React.createElement("div", { "className": "stepper" }, /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.max(0, shopDaysEff - 1)), "disabled": shopDaysEff <= 0 }, "−"), /*#__PURE__*/React.createElement("span", null, shopDaysEff), /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.min(maxShopDays, shopDaysEff + 1)), "disabled": shopDaysEff >= maxShopDays }, "+")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500 shrink-0" }, __t("dagen")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-1 ml-auto overflow-x-auto" }, markets.map((m) => (
+          )),
+      ] }), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mb-4 px-1" }, /*#__PURE__*/React.createElement("div", { "className": "stepper" }, /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.max(0, shopDaysEff - 1)), "disabled": shopDaysEff <= 0 }, "−"), /*#__PURE__*/React.createElement("span", null, shopDaysEff), /*#__PURE__*/React.createElement("button", { "onClick": () => setShopDays(Math.min(maxShopDays, shopDaysEff + 1)), "disabled": shopDaysEff >= maxShopDays }, "+")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500 shrink-0" }, __t("dagen")), /*#__PURE__*/React.createElement("div", { "className": "flex gap-1 ml-auto overflow-x-auto" }, markets.map((m) => (
             /*#__PURE__*/React.createElement("button", { "key": m.key, "className": `chip${shopMarketsEff.includes(m.key) ? " on" : ""}`, "title": m.label, "onClick": () =>
                 setShopMarkets(
                   shopMarketsEff.includes(m.key) ? shopMarketsEff.filter((x) => x !== m.key) : [...shopMarketsEff, m.key]
@@ -5674,7 +5786,7 @@ exports.createShoppingTab = createShoppingTab;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews, makeInfoBtn } = __imp0;
+const { createSharedViews, makeInfoBtn, TitleBar, SectionCard, FlagIcon } = __imp0;
 const __imp1 = require("../i18n/index.js");
 const { LANGUAGES, dayNames, t } = __imp1;
 const __imp2 = require("../domain/settings.js");
@@ -5682,7 +5794,7 @@ const { THEMES } = __imp2;
 
 function createSettingsTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, setShareToast, setSplitFor, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
+  const { addSplitPart, applyImportReview, catFilters, catOpen, chooseKanjer, clearMergeSelect, days, deelChips, deelRapportLines, delenOpen, deleteProductCatalog, doMerge, doSplit, exportShare, filteredProducts, fishDays, importReview, importShareFile, infoOpen, marketChip, markets, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, openProdCard, prodById, prodImgOf, prodQuery, products, recipes, removeSplitPart, setCatFilters, setCatOpen, setDeelChips, setDelenOpen, setImportReview, setInfoOpen, setMergeGroup, setMergePickMode, setMergeTagDraft, setProdQuery, secOpen, setShareToast, setSplitFor, setUiMenu, toggleSec, uiMenu, setSplitPart, setSplitRelation, settings, shareToast, shopCats, splitFor, splitParts, splitRelation, startMerge, stock, toggleMergeSelect, updateMarket, updateSettings, updateTakeawayLink, usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderDelenSheets = () => {
@@ -5717,28 +5829,40 @@ function createSettingsTab(ctx) {
   };
 
   const renderSettingsTab = () => (
-    /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "mb-2 text-xs text-stone-500 flex items-center gap-1.5" }, /*#__PURE__*/React.createElement("span", null, __t("Instellingen per huishouden")), infoBtn("algemeen", t("Ze worden alleen lokaal op dit toestel bewaard (localStorage) en gelden direct voor het weekmenu en de boodschappenlijst. Dagindex 0 is de weekstart ({dag}).", { dag: days[0] }))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-1 flex items-center gap-1.5" }, __t("Weergave"), infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden."))), THEMES.map((th) => (
+    /*#__PURE__*/React.createElement("div", null, TitleBar({ title: t("Instellingen"), icons: [
+        infoBtn("algemeen", t("Ze worden alleen lokaal op dit toestel bewaard (localStorage) en gelden direct voor het weekmenu en de boodschappenlijst. Dagindex 0 is de weekstart ({dag}).", { dag: days[0] })),
+        /*#__PURE__*/React.createElement("span", { "key": "deel", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": `iconbtn${uiMenu === "deel" ? " on" : ""}`, "title": t("Deelopties"), "aria-label": t("Deelopties"), "onClick": () => setUiMenu(uiMenu === "deel" ? null : "deel") }, "📤"), uiMenu === "deel" && (
+            /*#__PURE__*/React.createElement("div", { "className": "pulldown" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "pitem", "onClick": () => { setUiMenu(null); setDelenOpen("export"); } }, "📤 ", /*#__PURE__*/React.createElement("span", null, t("Exporteer…"))), /*#__PURE__*/React.createElement("label", { "className": "pitem", "title": t("Bestand overnemen (importeren)") }, "📥", /*#__PURE__*/React.createElement("span", null, t("Importeer…")), /*#__PURE__*/React.createElement("input", { "type": "file", "accept": "application/json,.json", "className": "hidden", "onChange": (e) => { setUiMenu(null); if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; } })), /*#__PURE__*/React.createElement("div", { "className": "pdiv" }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "pitem", "onClick": () => { setUiMenu(null); setDelenOpen("info"); } }, "ℹ️ ", /*#__PURE__*/React.createElement("span", null, t("Uitleg over delen"))))
+          )),
+        /*#__PURE__*/React.createElement("span", { "key": "taal", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": `iconbtn flagbtn${uiMenu === "taal" ? " on" : ""}`, "title": t("Taal"), "aria-label": t("Taal"), "onClick": () => setUiMenu(uiMenu === "taal" ? null : "taal") }, FlagIcon({ code: settings.language })), uiMenu === "taal" && (
+            /*#__PURE__*/React.createElement("div", { "className": "pulldown" }, /*#__PURE__*/React.createElement("div", { "className": "phead" }, t("Taal")), LANGUAGES.map((ln) => (
+                /*#__PURE__*/React.createElement("button", { "key": ln.code, "type": "button", "className": `pitem${settings.language === ln.code ? " on" : ""}`, "onClick": () => { updateSettings({ language: ln.code }); setUiMenu(null); } }, FlagIcon({ code: ln.code, w: 18, h: 13 }), /*#__PURE__*/React.createElement("span", null, ln.label), settings.language === ln.code && /*#__PURE__*/React.createElement("span", { "className": "check" }, "✓"))
+              )))
+          )),
+      ] }), /*#__PURE__*/React.createElement("div", { "className": "mb-2 text-xs text-stone-500" }, __t("Instellingen per huishouden")), SectionCard({ title: t("Weergave"), count: THEMES.length, open: !!secOpen.weergave, onToggle: () => toggleSec("weergave"), infoBtn: infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden.")), content: () => (/*#__PURE__*/React.createElement("div", null, THEMES.map((th) => (
           /*#__PURE__*/React.createElement("label", { "key": th.key, "className": "flex items-center gap-2 py-1.5 cursor-pointer text-sm", "title": t("Thema {thema}", { thema: t(th.label) }) }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "theme", "checked": settings.theme === th.key, "onChange": () => updateSettings({ theme: th.key }), "className": "accent-emerald-600" }), /*#__PURE__*/React.createElement("span", { "className": settings.theme === th.key ? "font-semibold" : "text-stone-600" }, t(th.label)), /*#__PURE__*/React.createElement("span", { "className": "ml-auto flex gap-1" }, th.dots.map((dot, di) => (
                 /*#__PURE__*/React.createElement("span", { "key": di, "className": "inline-block w-4 h-4 rounded-full border border-stone-300", "style": { background: dot } })
               ))))
-        ))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-1 flex items-center gap-1.5" }, __t("Taal"), infoBtn("taal", t("Taal van de app (GUI) — lokaal opgeslagen per huishouden."))), LANGUAGES.map((ln) => (
-          /*#__PURE__*/React.createElement("label", { "key": ln.code, "className": "flex items-center gap-2 py-1.5 cursor-pointer text-sm", "title": t("Taal {taal}", { taal: ln.label }) }, /*#__PURE__*/React.createElement("input", { "type": "radio", "name": "language", "checked": settings.language === ln.code, "onChange": () => updateSettings({ language: ln.code }), "className": "accent-emerald-600" }), /*#__PURE__*/React.createElement("span", { "className": settings.language === ln.code ? "font-semibold" : "text-stone-600" }, ln.label), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-xs text-stone-400" }, ln.code))
-        ))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-2" }, __t("Huishouden")), /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Aantal eters")), /*#__PURE__*/React.createElement("input", { "type": "number", "min": "1", "value": settings.householdSize, "onChange": (e) => updateSettings({ householdSize: Math.max(1, Number(e.target.value) || 1) }), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm text-center" })), /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Week start op")), /*#__PURE__*/React.createElement("select", { "value": settings.weekStartDay, "onChange": (e) => updateSettings({ weekStartDay: Number(e.target.value) }), "className": "border rounded-lg px-2 py-1.5 text-sm text-stone-600" }, dayNames().map((d, i) => (
+        )))
+      ) }), SectionCard({ title: t("Huishouden"), open: !!secOpen.huishouden, onToggle: () => toggleSec("huishouden"), content: () => (/*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm mb-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Aantal eters")), /*#__PURE__*/React.createElement("input", { "type": "number", "min": "1", "value": settings.householdSize, "onChange": (e) => updateSettings({ householdSize: Math.max(1, Number(e.target.value) || 1) }), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm text-center" })), /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Week start op")), /*#__PURE__*/React.createElement("select", { "value": settings.weekStartDay, "onChange": (e) => updateSettings({ weekStartDay: Number(e.target.value) }), "className": "border rounded-lg px-2 py-1.5 text-sm text-stone-600" }, dayNames().map((d, i) => (
               /*#__PURE__*/React.createElement("option", { "key": d, "value": i }, d)
-            ))))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-2" }, __t("Eetpatroon")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-2" }, __t("Vis-dagen:")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-2 mb-3" }, days.map((d, i) => (
+            )))))
+      ) }), SectionCard({ title: t("Eetpatroon"), open: !!secOpen.eetpatroon, onToggle: () => toggleSec("eetpatroon"), content: () => (/*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-500 mb-2" }, __t("Vis-dagen:")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-2 mb-3" }, days.map((d, i) => (
             /*#__PURE__*/React.createElement("label", { "key": i, "className": "flex items-center gap-1 text-xs border rounded-lg px-2 py-1 cursor-pointer" }, /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": fishDays.includes(i), "onChange": (e) =>
                   updateSettings({ fishDays: e.target.checked ? [...fishDays, i] : fishDays.filter((x) => x !== i) })
                 , "className": "accent-emerald-600" }), d)
-          ))), /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Aantal vega-dagen (op niet-vis-dagen)")), /*#__PURE__*/React.createElement("input", { "type": "number", "min": "0", "max": "7", "value": settings.vegaTarget, "onChange": (e) => updateSettings({ vegaTarget: Math.max(0, Number(e.target.value) || 0) }), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm text-center" }))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-2" }, __t("Supermarkten")), markets.map((m, mi) => (
+          ))), /*#__PURE__*/React.createElement("label", { "className": "flex items-center justify-between gap-2 text-sm" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-600" }, __t("Aantal vega-dagen (op niet-vis-dagen)")), /*#__PURE__*/React.createElement("input", { "type": "number", "min": "0", "max": "7", "value": settings.vegaTarget, "onChange": (e) => updateSettings({ vegaTarget: Math.max(0, Number(e.target.value) || 0) }), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm text-center" })))
+      ) }), SectionCard({ title: t("Supermarkten"), count: markets.length, open: !!secOpen.supermarkten, onToggle: () => toggleSec("supermarkten"), content: () => (/*#__PURE__*/React.createElement("div", null, markets.map((m, mi) => (
           /*#__PURE__*/React.createElement("div", { "key": mi, "className": "flex gap-2 mb-2" }, /*#__PURE__*/React.createElement("input", { "value": m.key, "onChange": (e) => updateMarket(mi, { key: e.target.value }), "placeholder": __t("sleutel…"), "className": "w-20 border rounded-lg px-2 py-1.5 text-sm" }), /*#__PURE__*/React.createElement("input", { "value": m.label, "onChange": (e) => updateMarket(mi, { label: e.target.value }), "placeholder": __t("Naam…"), "className": "flex-1 border rounded-lg px-2 py-1.5 text-sm min-w-0" }), /*#__PURE__*/React.createElement("label", { "className": "flex items-center gap-1 text-[10px] text-stone-500 shrink-0 cursor-pointer", "title": __t("Standaard geselecteerd op de boodschappenlijst") }, /*#__PURE__*/React.createElement("input", { "type": "checkbox", "checked": m.defaultShop !== false, "onChange": (e) => updateMarket(mi, { defaultShop: e.target.checked }), "className": "accent-emerald-600" }), __t("standaard")), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ markets: markets.filter((_, j) => j !== mi) }), "className": "text-stone-300 hover:text-red-500 text-sm px-1" }, "✕"))
-        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ markets: [...markets, { key: "winkel" + (markets.length + 1), label: "Nieuwe winkel", defaultShop: true }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Supermarkt toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2" }, /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Deelbestand maken (exporteren)"), "onClick": () => setDelenOpen("export") }, "📤"), /*#__PURE__*/React.createElement("label", { "className": "iconbtn cursor-pointer", "title": __t("Bestand overnemen (importeren)") }, "📥", /*#__PURE__*/React.createElement("input", { "type": "file", "accept": "application/json,.json", "className": "hidden", "onChange": (e) => { if (e.target.files && e.target.files[0]) importShareFile(e.target.files[0]); e.target.value = ""; } })), /*#__PURE__*/React.createElement("button", { "className": "iconbtn", "title": __t("Uitleg over delen via bestand"), "onClick": () => setDelenOpen("info") }, "ℹ️"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "text-sm font-medium mb-1 flex items-center gap-1.5" }, __t("🛵 Afhaalmaaltijden (bestelsites)"), infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen."))), (settings.takeawayLinks || []).map((l, i) => (
+        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ markets: [...markets, { key: "winkel" + (markets.length + 1), label: "Nieuwe winkel", defaultShop: true }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Supermarkt toevoegen")))
+      ) }), SectionCard({ title: t("🛵 Afhaalmaaltijden (bestelsites)"), count: (settings.takeawayLinks || []).length, open: !!secOpen.afhaal, onToggle: () => toggleSec("afhaal"), infoBtn: infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.")), content: () => (/*#__PURE__*/React.createElement("div", null, (settings.takeawayLinks || []).map((l, i) => (
           /*#__PURE__*/React.createElement("div", { "key": l.id, "className": "flex gap-2 mb-2" }, /*#__PURE__*/React.createElement("input", { "value": l.label, "onChange": (e) => updateTakeawayLink(i, { label: e.target.value }), "placeholder": __t("Naam…"), "className": "w-32 border rounded-lg px-2 py-1.5 text-sm" }), /*#__PURE__*/React.createElement("input", { "value": l.url, "onChange": (e) => updateTakeawayLink(i, { url: e.target.value }), "placeholder": __t("URL…"), "className": "flex-1 border rounded-lg px-2 py-1.5 text-sm min-w-0" }), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: (settings.takeawayLinks || []).filter((_, j) => j !== i) }), "className": "text-stone-300 hover:text-red-500 text-sm px-1", "title": __t("Bestelsite verwijderen") }, "✕"))
-        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: [...(settings.takeawayLinks || []), { id: "tl-" + Date.now().toString(36), label: "Nieuwe bestelsite", url: "" }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Bestelsite toevoegen"))), /*#__PURE__*/React.createElement("div", { "className": "bg-white rounded-xl shadow-sm p-4 mb-4" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "flex-1 flex items-center gap-2 text-left", "onClick": () => setCatOpen((o) => !o), "title": __t("Productcatalogus in-/uitklappen") }, /*#__PURE__*/React.createElement("span", { "className": "text-sm font-medium" }, __t("📦 Productcatalogus")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, products.length), /*#__PURE__*/React.createElement("span", { "className": "ml-auto text-xs text-stone-400" }, catOpen ? "▾" : "▸")), catOpen && (
+        )), /*#__PURE__*/React.createElement("button", { "onClick": () => updateSettings({ takeawayLinks: [...(settings.takeawayLinks || []), { id: "tl-" + Date.now().toString(36), label: "Nieuwe bestelsite", url: "" }] }), "className": "w-full py-2 border rounded-xl text-sm text-stone-500 hover:bg-white" }, __t("+ Bestelsite toevoegen")))
+      ) }), SectionCard({ title: t("📦 Productcatalogus"), count: products.length, toggleTitle: "Productcatalogus in-/uitklappen", open: catOpen, onToggle: () => setCatOpen((o) => !o), infoBtn: infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.")), right: /*#__PURE__*/React.createElement("span", null, catOpen && (
             /*#__PURE__*/React.createElement("button", { "type": "button", "className": `chip${mergePickMode ? " on" : ""}`, "title": __t("Producten zelf selecteren om samen te voegen"), "onClick": () => setMergePickMode((m) => !m) }, __t("☑ Selecteer"))
           ), catOpen && mergeSelect.length >= 2 && (
             /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "title": __t("Geselecteerde producten samenvoegen"), "onClick": startMerge }, t("Samenvoegen… ({n})", { n: mergeSelect.length }))
-          ), infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags."))), catOpen && (
-        /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "searchbar", "style": { boxShadow: "none" } }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": prodQuery, "placeholder": __t("Zoek product…"), "onChange": (e) => setProdQuery(e.target.value) }), prodQuery !== "" && (
+          )), content: () => (/*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", { "className": "searchbar", "style": { boxShadow: "none" } }, /*#__PURE__*/React.createElement("span", { "className": "sicon" }, "🔍"), /*#__PURE__*/React.createElement("input", { "className": "recipe-search", "value": prodQuery, "placeholder": __t("Zoek product…"), "onChange": (e) => setProdQuery(e.target.value) }), prodQuery !== "" && (
             /*#__PURE__*/React.createElement("button", { "className": "sicon", "title": __t("Zoekopdracht wissen"), "onClick": () => setProdQuery("") }, "✕")
           )), /*#__PURE__*/React.createElement("div", { "className": "filterrow" }, shopCats.map((c) => (
             /*#__PURE__*/React.createElement("button", { "key": c, "type": "button", "className": `chip${catFilters.includes(c) ? " on" : ""}`, "onClick": () => setCatFilters((f) => (f.includes(c) ? f.filter((x) => x !== c) : [...f, c])) }, c)
@@ -5752,8 +5876,8 @@ function createSettingsTab(ctx) {
             /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Geen producten gevonden."))
           )), mergePickMode && (
           /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 mt-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500" }, t("{n} geselecteerd", { n: mergeSelect.length })), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip on", "disabled": mergeSelect.length < 2, "onClick": startMerge }, __t("Samenvoegen…")), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": clearMergeSelect }, __t("Wis")))
-        ), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, filteredProducts.length, __t(" van "), products.length, __t(" producten · A–Z")))
-        )))
+        ), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mt-1" }, filteredProducts.length, __t(" van "), products.length, __t(" producten · A–Z"))))
+      ) }))
   );
 
   // issue #80: merge-sheet (kanjer kiezen + per-recept tag-voorstellen bewerkbaar) + split-sheet
