@@ -5,7 +5,7 @@ import { UNIT_FACTOR, UNIT_GROUP, buildCatalog, convertAmount, fmtFactor, ingLab
 import { addDays, dateKey, fmtDay, fmtShort, monthGrid, startOfWeek, weekDateKeys, weekStartFor } from "../domain/dates.js";
 import { dayNames, setLanguage, t } from "../i18n/index.js";
 import { shuffle } from "../domain/menu.js";
-import { BASE_RECIPES, loadRecipes, normalizeRecipe } from "../domain/recipes.js";
+import { BASE_RECIPES, loadRecipes, newOrGroupId, normalizeRecipe } from "../domain/recipes.js";
 import { THEME_META, normalizeSettings } from "../domain/settings.js";
 import { SHARE_BUNDLE, mergeShareBundle, shareStampArray, shareStampObject, shareStrip, shareTombs, shareTombsObject } from "../domain/share.js";
 import { defaultStock, normalizeExtras, normalizeLocations, normalizeStock } from "../domain/stock.js";
@@ -104,8 +104,6 @@ export function useAppStore() {
   const [splitFor, setSplitFor] = useState(null); // product-id in de split-sheet
   const [splitParts, setSplitParts] = useState([]); // [{ name }] — per onderdeel aanpasbare naam
   const [splitRelation, setSplitRelation] = useState("or"); // "or" | "and"
-  const [orDrafts, setOrDrafts] = useState({}); // "rid:idx" / "new:idx" -> getypt of-alternatief
-  const [orOpen, setOrOpen] = useState(null); // key met open of-invoerveld
   const [pnToast, setPnToast] = useState(null); // { msg, canUndo }
   const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merge/split (in-memory; na herladen permanent)
   // ---- issue #60: foto per gerecht (recipeId -> objectURL) ----
@@ -971,46 +969,46 @@ export function useAppStore() {
     setProdEdit(null);
     setPnToast({ msg: t("Gesplitst in {n} producten", { n: res.parts.length }), canUndo: true });
   }
-  // ---- of-relaties bij een recept (issue #80): 1 tag met duidelijke scheiding, bijv. "bulgur of rijst" ----
-  function setOrDraft(key, val) { setOrDrafts((d) => ({ ...d, [key]: val })); }
-  function addIngOr(rid, idx, altText) {
-    if (!PN) return;
-    const alt = String(altText || "").trim();
-    if (!alt) return;
+  // ---- ADR-037: of-relaties als aparte productregels (orGroup) ----
+  // "of +" op een rij voegt een lege productregel toe aan dezelfde or-groep (of start een nieuwe groep).
+  function addOrRow(rid, idx) {
     setRecipes((rs) => rs.map((r) => {
       if (r.id !== rid) return r;
-      return {
-        ...r,
-        ingredients: (r.ingredients || []).map((ing, j) => {
-          if (j !== idx || typeof ing !== "object" || !ing) return ing;
-          const p = ing.pid ? prodById[ing.pid] : null;
-          const main = p ? p.name : ing.name || "";
-          const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
-          const tag = PN.addOrAlternative(existing, main, alt);
-          const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
-          if (tag) tags.push(tag);
-          return { ...ing, tags };
-        }),
-      };
+      const ings = (r.ingredients || []).slice();
+      const cur = ings[idx];
+      if (!cur || typeof cur !== "object") return r;
+      const g = cur.orGroup || newOrGroupId();
+      ings[idx] = { ...cur, orGroup: g };
+      let last = idx;
+      ings.forEach((x, j) => { if (j > idx && x && typeof x === "object" && x.orGroup === g) last = j; });
+      ings.splice(last + 1, 0, { pid: null, amount: null, unit: null, name: "", orGroup: g });
+      return { ...r, ingredients: ings };
     }));
   }
-  function setNewIngOr(idx, altText) {
-    if (!PN) return;
-    const alt = String(altText || "").trim();
-    if (!alt) return;
-    setNewRecipe((nr) => ({
-      ...nr,
-      ingredients: (nr.ingredients || []).map((ing, j) => {
-        if (j !== idx || typeof ing !== "object" || !ing) return ing;
-        const p = ing.pid ? prodById[ing.pid] : null;
-        const main = p ? p.name : ing.name || "";
-        const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
-        const tag = PN.addOrAlternative(existing, main, alt);
-        const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
-        if (tag) tags.push(tag);
-        return { ...ing, tags };
-      }),
-    }));
+  // idem voor het "Nieuw recept"-sheet (werkt op newRecipe)
+  function addNewOrRow(idx) {
+    setNewRecipe((nr) => {
+      const ings = (nr.ingredients || []).slice();
+      const cur = ings[idx];
+      if (!cur || typeof cur !== "object") return nr;
+      const g = cur.orGroup || newOrGroupId();
+      ings[idx] = { ...cur, orGroup: g };
+      let last = idx;
+      ings.forEach((x, j) => { if (j > idx && x && typeof x === "object" && x.orGroup === g) last = j; });
+      ings.splice(last + 1, 0, { pid: null, amount: null, unit: null, name: "", orGroup: g });
+      return { ...nr, ingredients: ings };
+    });
+  }
+  // Definitieve keuze voor een or-groep op een dag in het weekmenu (menuByDate[datum].orChoice).
+  // idx = null wist de keuze (weer onbeslist).
+  function setOrChoice(dayKey, group, idx) {
+    setMenuByDate((m) => {
+      const e = m[dayKey];
+      if (!e || !e.id) return m;
+      const oc = { ...(e.orChoice || {}) };
+      if (idx == null) delete oc[group]; else oc[group] = idx;
+      return { ...m, [dayKey]: { ...e, orChoice: oc } };
+    });
   }
   function setIngTags(rid, idx, tags) {
     const norm = [...new Set((tags || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
@@ -1576,7 +1574,40 @@ export function useAppStore() {
       if (!entry || !entry.id) return;
       const r = byId[entry.id];
       if (!r) return;
-      (r.ingredients || []).filter(Boolean).forEach((ing, idx) => {
+      const ings = (r.ingredients || []).filter(Boolean);
+      // ADR-037: or-groepen per (dag, gerecht) — met keuze alleen de gekozen regel;
+      // zonder keuze één gezamelijke regel met alle opties (orWarn -> ❗ op de lijst)
+      const orMembers = {};
+      ings.forEach((ing, idx) => {
+        const g = typeof ing === "object" && ing ? ing.orGroup : null;
+        if (g) (orMembers[g] = orMembers[g] || []).push(idx);
+      });
+      ings.forEach((ing, idx) => {
+        const g = typeof ing === "object" && ing ? ing.orGroup : null;
+        if (g) {
+          const members = orMembers[g];
+          const choice = entry.orChoice ? entry.orChoice[g] : null;
+          if (choice != null && members.includes(choice)) {
+            if (idx !== choice) return; // alleen de gekozen optie in de lijst
+          } else {
+            if (idx !== members[0]) return; // één gezamelijke regel op het eerste lid van de groep
+            const labels = members.map((mi) => ingLabel(ings[mi], prodById));
+            const first = ings[members[0]];
+            const p0 = (typeof first === "object" && first && first.pid && prodById[first.pid]) || prodByKey.get(productKey(labels[0])) || null;
+            rows.push({
+              key: `${k}-${r.id}-or-${g}`,
+              dayKey: k,
+              label: labels.join(" / "),
+              orWarn: true,
+              pid: null,
+              ing: null,
+              recipe: r.name,
+              mkt: (p0 && p0.market) || marketOf(labels[0]) || null,
+              cat: (p0 && p0.cat) || catOf(labels[0]) || null,
+            });
+            return;
+          }
+        }
         const label = ingLabel(ing, prodById);
         const p = (typeof ing === "object" && ing && ing.pid && prodById[ing.pid]) || prodByKey.get(productKey(label)) || null;
         rows.push({
@@ -1903,6 +1934,6 @@ export function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }

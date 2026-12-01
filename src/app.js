@@ -68,7 +68,7 @@ const { dayNames, setLanguage, t } = __imp2;
 const __imp3 = require("../domain/menu.js");
 const { shuffle } = __imp3;
 const __imp4 = require("../domain/recipes.js");
-const { BASE_RECIPES, loadRecipes, normalizeRecipe } = __imp4;
+const { BASE_RECIPES, loadRecipes, newOrGroupId, normalizeRecipe } = __imp4;
 const __imp5 = require("../domain/settings.js");
 const { THEME_META, normalizeSettings } = __imp5;
 const __imp6 = require("../domain/share.js");
@@ -172,8 +172,6 @@ function useAppStore() {
   const [splitFor, setSplitFor] = useState(null); // product-id in de split-sheet
   const [splitParts, setSplitParts] = useState([]); // [{ name }] — per onderdeel aanpasbare naam
   const [splitRelation, setSplitRelation] = useState("or"); // "or" | "and"
-  const [orDrafts, setOrDrafts] = useState({}); // "rid:idx" / "new:idx" -> getypt of-alternatief
-  const [orOpen, setOrOpen] = useState(null); // key met open of-invoerveld
   const [pnToast, setPnToast] = useState(null); // { msg, canUndo }
   const [undoStack, setUndoStack] = useState([]); // sessie-undo voor merge/split (in-memory; na herladen permanent)
   // ---- issue #60: foto per gerecht (recipeId -> objectURL) ----
@@ -1039,46 +1037,46 @@ function useAppStore() {
     setProdEdit(null);
     setPnToast({ msg: t("Gesplitst in {n} producten", { n: res.parts.length }), canUndo: true });
   }
-  // ---- of-relaties bij een recept (issue #80): 1 tag met duidelijke scheiding, bijv. "bulgur of rijst" ----
-  function setOrDraft(key, val) { setOrDrafts((d) => ({ ...d, [key]: val })); }
-  function addIngOr(rid, idx, altText) {
-    if (!PN) return;
-    const alt = String(altText || "").trim();
-    if (!alt) return;
+  // ---- ADR-037: of-relaties als aparte productregels (orGroup) ----
+  // "of +" op een rij voegt een lege productregel toe aan dezelfde or-groep (of start een nieuwe groep).
+  function addOrRow(rid, idx) {
     setRecipes((rs) => rs.map((r) => {
       if (r.id !== rid) return r;
-      return {
-        ...r,
-        ingredients: (r.ingredients || []).map((ing, j) => {
-          if (j !== idx || typeof ing !== "object" || !ing) return ing;
-          const p = ing.pid ? prodById[ing.pid] : null;
-          const main = p ? p.name : ing.name || "";
-          const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
-          const tag = PN.addOrAlternative(existing, main, alt);
-          const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
-          if (tag) tags.push(tag);
-          return { ...ing, tags };
-        }),
-      };
+      const ings = (r.ingredients || []).slice();
+      const cur = ings[idx];
+      if (!cur || typeof cur !== "object") return r;
+      const g = cur.orGroup || newOrGroupId();
+      ings[idx] = { ...cur, orGroup: g };
+      let last = idx;
+      ings.forEach((x, j) => { if (j > idx && x && typeof x === "object" && x.orGroup === g) last = j; });
+      ings.splice(last + 1, 0, { pid: null, amount: null, unit: null, name: "", orGroup: g });
+      return { ...r, ingredients: ings };
     }));
   }
-  function setNewIngOr(idx, altText) {
-    if (!PN) return;
-    const alt = String(altText || "").trim();
-    if (!alt) return;
-    setNewRecipe((nr) => ({
-      ...nr,
-      ingredients: (nr.ingredients || []).map((ing, j) => {
-        if (j !== idx || typeof ing !== "object" || !ing) return ing;
-        const p = ing.pid ? prodById[ing.pid] : null;
-        const main = p ? p.name : ing.name || "";
-        const existing = (ing.tags || []).find((tg) => PN.isOrTag(tg)) || null;
-        const tag = PN.addOrAlternative(existing, main, alt);
-        const tags = (ing.tags || []).filter((tg) => !PN.isOrTag(tg));
-        if (tag) tags.push(tag);
-        return { ...ing, tags };
-      }),
-    }));
+  // idem voor het "Nieuw recept"-sheet (werkt op newRecipe)
+  function addNewOrRow(idx) {
+    setNewRecipe((nr) => {
+      const ings = (nr.ingredients || []).slice();
+      const cur = ings[idx];
+      if (!cur || typeof cur !== "object") return nr;
+      const g = cur.orGroup || newOrGroupId();
+      ings[idx] = { ...cur, orGroup: g };
+      let last = idx;
+      ings.forEach((x, j) => { if (j > idx && x && typeof x === "object" && x.orGroup === g) last = j; });
+      ings.splice(last + 1, 0, { pid: null, amount: null, unit: null, name: "", orGroup: g });
+      return { ...nr, ingredients: ings };
+    });
+  }
+  // Definitieve keuze voor een or-groep op een dag in het weekmenu (menuByDate[datum].orChoice).
+  // idx = null wist de keuze (weer onbeslist).
+  function setOrChoice(dayKey, group, idx) {
+    setMenuByDate((m) => {
+      const e = m[dayKey];
+      if (!e || !e.id) return m;
+      const oc = { ...(e.orChoice || {}) };
+      if (idx == null) delete oc[group]; else oc[group] = idx;
+      return { ...m, [dayKey]: { ...e, orChoice: oc } };
+    });
   }
   function setIngTags(rid, idx, tags) {
     const norm = [...new Set((tags || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean))];
@@ -1644,7 +1642,40 @@ function useAppStore() {
       if (!entry || !entry.id) return;
       const r = byId[entry.id];
       if (!r) return;
-      (r.ingredients || []).filter(Boolean).forEach((ing, idx) => {
+      const ings = (r.ingredients || []).filter(Boolean);
+      // ADR-037: or-groepen per (dag, gerecht) — met keuze alleen de gekozen regel;
+      // zonder keuze één gezamelijke regel met alle opties (orWarn -> ❗ op de lijst)
+      const orMembers = {};
+      ings.forEach((ing, idx) => {
+        const g = typeof ing === "object" && ing ? ing.orGroup : null;
+        if (g) (orMembers[g] = orMembers[g] || []).push(idx);
+      });
+      ings.forEach((ing, idx) => {
+        const g = typeof ing === "object" && ing ? ing.orGroup : null;
+        if (g) {
+          const members = orMembers[g];
+          const choice = entry.orChoice ? entry.orChoice[g] : null;
+          if (choice != null && members.includes(choice)) {
+            if (idx !== choice) return; // alleen de gekozen optie in de lijst
+          } else {
+            if (idx !== members[0]) return; // één gezamelijke regel op het eerste lid van de groep
+            const labels = members.map((mi) => ingLabel(ings[mi], prodById));
+            const first = ings[members[0]];
+            const p0 = (typeof first === "object" && first && first.pid && prodById[first.pid]) || prodByKey.get(productKey(labels[0])) || null;
+            rows.push({
+              key: `${k}-${r.id}-or-${g}`,
+              dayKey: k,
+              label: labels.join(" / "),
+              orWarn: true,
+              pid: null,
+              ing: null,
+              recipe: r.name,
+              mkt: (p0 && p0.market) || marketOf(labels[0]) || null,
+              cat: (p0 && p0.cat) || catOf(labels[0]) || null,
+            });
+            return;
+          }
+        }
         const label = ingLabel(ing, prodById);
         const p = (typeof ing === "object" && ing && ing.pid && prodById[ing.pid]) || prodByKey.get(productKey(label)) || null;
         rows.push({
@@ -1971,7 +2002,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addIngOr, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, orDrafts, orOpen, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewIngOr, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrDraft, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2301,7 +2332,62 @@ exports.fmtFactor = fmtFactor;
 },
 "src/domain/recipes.js": function (module, exports, require) {
 // Receptenpool (ADR-006/ADR-013): startpool, timeCat-migratie en normalisatie.
+const __imp0 = require("../lib/externals.js");
+const { PN } = __imp0;
+
 const TIME_CATS = ["kort", "normaal", "lang"];
+
+// ---- ADR-037: of-relaties als aparte productregels (orGroup) ----
+let orSeq = 0;
+function newOrGroupId() {
+  orSeq += 1;
+  return "og-" + Date.now().toString(36) + orSeq.toString(36) + Math.random().toString(36).slice(2, 6);
+}
+// Verwijdert orGroup van groepen met minder dan 2 leden (dan is er geen of-relatie meer).
+function normalizeOrGroups(ingredients) {
+  const arr = (ingredients || []).filter(Boolean);
+  const counts = {};
+  arr.forEach((ing) => {
+    if (typeof ing === "object" && ing && ing.orGroup) counts[ing.orGroup] = (counts[ing.orGroup] || 0) + 1;
+  });
+  return arr.map((ing) => {
+    if (typeof ing === "object" && ing && ing.orGroup && (counts[ing.orGroup] || 0) < 2) {
+      const copy = { ...ing };
+      delete copy.orGroup;
+      return copy;
+    }
+    return ing;
+  });
+}
+// Migreert een legacy or-tag ("bulgur of rijst", ADR-025) naar aparte ingrediënt-rijen met orGroup:
+// de hoofdregel behoudt pid/naam/aantal/eenheid; elk ander deel wordt een eigen rij eronder.
+function migrateOrTags(ingredients) {
+  const out = [];
+  (ingredients || []).forEach((ing) => {
+    if (typeof ing === "object" && ing && Array.isArray(ing.tags) && PN && PN.isOrTag) {
+      const orTag = ing.tags.find((tg) => PN.isOrTag(tg));
+      if (orTag) {
+        const parts = (PN.parseOrTag(orTag) || []).map((s) => String(s).trim()).filter(Boolean);
+        const tags = ing.tags.filter((tg) => tg !== orTag);
+        const mainName = String(ing.name || "").toLowerCase();
+        const base = { ...ing, tags };
+        if (parts.length >= 2) {
+          const g = newOrGroupId();
+          out.push({ ...base, orGroup: g });
+          parts.slice(1).forEach((part) => {
+            if (part.toLowerCase() === mainName) return;
+            out.push({ pid: null, amount: ing.amount != null ? ing.amount : null, unit: ing.unit || null, name: part, orGroup: g, tags: [] });
+          });
+          return;
+        }
+        out.push(base);
+        return;
+      }
+    }
+    out.push(ing);
+  });
+  return out;
+}
 
 // Migratie van oude `time` (minuten) naar timeCat: <= 25 min kort, >= 45 min lang, anders normaal.
 function timeCatFromTime(time) {
@@ -2320,7 +2406,7 @@ function normalizeRecipe(r) {
   delete out.cook;
   const normTags = (arr) => [...new Set((arr || []).map((tg) => String(tg || "").trim().toLowerCase()).filter(Boolean))];
   out.tags = Array.isArray(out.tags) ? normTags(out.tags) : [];
-  out.ingredients = out.ingredients.map((ing) => (typeof ing === "object" && ing && Array.isArray(ing.tags) ? { ...ing, tags: normTags(ing.tags) } : ing));
+  out.ingredients = normalizeOrGroups(migrateOrTags(out.ingredients.map((ing) => (typeof ing === "object" && ing && Array.isArray(ing.tags) ? { ...ing, tags: normTags(ing.tags) } : ing))));
   return out;
 }
 
@@ -2394,10 +2480,28 @@ function loadRecipes(stored) {
 
 
 exports.TIME_CATS = TIME_CATS;
+exports.newOrGroupId = newOrGroupId;
+exports.normalizeOrGroups = normalizeOrGroups;
 exports.timeCatFromTime = timeCatFromTime;
 exports.normalizeRecipe = normalizeRecipe;
 exports.BASE_RECIPES = BASE_RECIPES;
 exports.loadRecipes = loadRecipes;
+},
+"src/lib/externals.js": function (module, exports, require) {
+// Externe UMD-modules (geladen via index.html vóór app.js; in Node-tests via require).
+// issue #59: productnormalisatie-module (geladen via index.html vóór app.js; in Node-tests via require)
+const PN = (typeof globalThis !== "undefined" && globalThis.ProductNormalisatie) || null;
+// issue #58: timetags-module ( idem )
+const TT = (typeof globalThis !== "undefined" && globalThis.Timetags) || null;
+// issue #60: gerecht-foto's (lokale IndexedDB image-store)
+const GF = (typeof globalThis !== "undefined" && globalThis.GerechtFotos) || null;
+// issue #48: Open Food Facts productgegevens (EAN/zoek/voedingswaarden/foto's)
+const OFF = (typeof globalThis !== "undefined" && globalThis.OpenFoodFacts) || null;
+
+exports.PN = PN;
+exports.TT = TT;
+exports.GF = GF;
+exports.OFF = OFF;
 },
 "src/domain/stock.js": function (module, exports, require) {
 // Voorraadmodel (ADR-015): locaties, standaardvoorraad en normalisatie.
@@ -3013,6 +3117,11 @@ module.exports.default = {
   "of …": "of …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)",
+  "Of-groep: kies 1 van deze producten": "Of-groep: kies 1 van deze producten",
+  "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)",
+  "kies 1 van deze — klik een regel voor een definitieve keuze": "kies 1 van deze — klik een regel voor een definitieve keuze",
+  "Kies dit product voor deze dag": "Kies dit product voor deze dag",
+  "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst": "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst",
   "of +": "of +",
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.",
@@ -3525,6 +3634,11 @@ module.exports.default = {
   "of …": "or …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "OR alternative(s) — e.g. rice (with bulgur), or 'rice, couscous' for multiple",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Add OR alternative — becomes 1 tag with all options (e.g. bulgur or rice)",
+  "Of-groep: kies 1 van deze producten": "OR group: choose 1 of these products",
+  "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Add OR alternative as an extra product row (own amount/unit)",
+  "kies 1 van deze — klik een regel voor een definitieve keuze": "choose 1 of these — click a row for a final choice",
+  "Kies dit product voor deze dag": "Choose this product for this day",
+  "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst": "No choice made in the week menu yet — all options are in the list",
   "of +": "or +",
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Checked items stay visible (struck through) until you press \"Process update\". Only then are they processed as fetched: stock is updated, the rows disappear from the list, and per dish in the week menu you see ✅/❗ whether everything is complete. Repeat this per supermarket.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "For vegetables/dairy you see the date they are needed (limited shelf life). Stock shortages automatically appear in the list — not checked, because you still have to buy them.",
@@ -4037,6 +4151,11 @@ module.exports.default = {
   "of …": "ou …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Alternative(s) OU — p. ex. riz (avec le boulgour), ou 'riz, couscous' pour plusieurs",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Ajouter une alternative OU — devient 1 étiquette avec toutes les options (p. ex. boulgour ou riz)",
+  "Of-groep: kies 1 van deze producten": "Groupe OU : choisissez 1 de ces produits",
+  "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Ajouter une alternative OU comme ligne produit distincte (quantité/unité propres)",
+  "kies 1 van deze — klik een regel voor een definitieve keuze": "choisissez 1 de ces produits — cliquez sur une ligne pour un choix définitif",
+  "Kies dit product voor deze dag": "Choisir ce produit pour ce jour",
+  "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst": "Aucun choix fait dans le menu de la semaine — toutes les options figurent dans la liste",
   "of +": "ou +",
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Les articles cochés restent visibles (barrés) jusqu'à ce que vous cliquiez sur « Traiter la mise à jour ». Ce n'est qu'alors qu'ils sont traités comme achetés : le stock est mis à jour, les lignes disparaissent de la liste, et par plat dans le menu de la semaine vous voyez ✅/❗ si tout est complet. Répétez ceci par supermarché.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Pour les légumes/produits laitiers, vous voyez la date à laquelle ils sont nécessaires (durée de conservation limitée). Les manques de stock apparaissent automatiquement dans la liste — non cochés, car il faut encore les acheter.",
@@ -4549,6 +4668,11 @@ module.exports.default = {
   "of …": "oder …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "ODER-Alternative(n) — z. B. Reis (zu Bulgur), oder 'Reis, Couscous' für mehrere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "ODER-Alternative hinzufügen — wird 1 Tag mit allen Optionen (z. B. Bulgur oder Reis)",
+  "Of-groep: kies 1 van deze producten": "ODER-Gruppe: wählen Sie 1 dieser Produkte",
+  "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "ODER-Alternative als eigene Produktzeile hinzufügen (eigene Menge/Einheit)",
+  "kies 1 van deze — klik een regel voor een definitieve keuze": "wählen Sie 1 davon — klicken Sie auf eine Zeile für eine endgültige Wahl",
+  "Kies dit product voor deze dag": "Dieses Produkt für diesen Tag wählen",
+  "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst": "Noch keine Auswahl im Wochenmenü — alle Optionen stehen in der Liste",
   "of +": "oder +",
   "Afgevinkte artikelen blijven in beeld (doorgehaald) todat je \"Verwerk update\" drukt. Pas dan worden ze als gehaald verwerkt: de voorraad wordt bijgewerkt, de rijen verdwijnen uit de lijst, en per gerecht in het weekmenu zie je ✅/❗ of alles compleet is. Dit herhaal je per supermarkt.": "Abgehakte Artikel bleiben eingeblendet (durchgestrichen), bis du „Verwerk update“ drückst. Erst dann werden sie als geholt verarbeitet: Der Vorrat wird aktualisiert, die Zeilen verschwinden aus der Liste, und pro Gericht im Wochenmenü siehst du ✅/❗, ob alles komplett ist. Das wiederholst du pro Supermarkt.",
   "Bij groente/zuivel zie je de datum waarop het nodig is (beperkt houdbaar). Tekorten uit de voorraad staan automatisch in de lijst — niet afgevinkt, want die moet je nog halen.": "Bei Gemüse/Milch siehst du das Datum, an dem es gebraucht wird (begrenzt haltbar). Fehlbestände aus dem Vorrat erscheinen automatisch in der Liste — nicht abgehakt, denn die musst du noch holen.",
@@ -4958,30 +5082,16 @@ exports.loadState = loadState;
 exports.saveState = saveState;
 exports.migrateStored = migrateStored;
 },
-"src/lib/externals.js": function (module, exports, require) {
-// Externe UMD-modules (geladen via index.html vóór app.js; in Node-tests via require).
-// issue #59: productnormalisatie-module (geladen via index.html vóór app.js; in Node-tests via require)
-const PN = (typeof globalThis !== "undefined" && globalThis.ProductNormalisatie) || null;
-// issue #58: timetags-module ( idem )
-const TT = (typeof globalThis !== "undefined" && globalThis.Timetags) || null;
-// issue #60: gerecht-foto's (lokale IndexedDB image-store)
-const GF = (typeof globalThis !== "undefined" && globalThis.GerechtFotos) || null;
-// issue #48: Open Food Facts productgegevens (EAN/zoek/voedingswaarden/foto's)
-const OFF = (typeof globalThis !== "undefined" && globalThis.OpenFoodFacts) || null;
-
-exports.PN = PN;
-exports.TT = TT;
-exports.GF = GF;
-exports.OFF = OFF;
-},
 "src/ui/components.jsx": function (module, exports, require) {
 // Gedeelde render-helpers (product-kaart, ingrediënt-rijen) + highlightMatch.
 const __imp0 = require("../domain/catalog.js");
 const { UNITS, UNIT_GROUP, ingUnit, matchProducts } = __imp0;
-const __imp1 = require("../i18n/index.js");
-const { t } = __imp1;
-const __imp2 = require("../lib/externals.js");
-const { PN, OFF } = __imp2;
+const __imp1 = require("../domain/recipes.js");
+const { normalizeOrGroups } = __imp1;
+const __imp2 = require("../i18n/index.js");
+const { t } = __imp2;
+const __imp3 = require("../lib/externals.js");
+const { PN, OFF } = __imp3;
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -5053,7 +5163,7 @@ function SectionCard({ title, count = null, infoBtn = null, open, onToggle, togg
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.
 
 function createSharedViews(ctx) {
-  const { activeIngSuggest, addIngOr, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, openSplit, orDrafts, orOpen, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngOr, setNewIngUnit, setNewRecipe, setOrDraft, setOrOpen, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
+  const { activeIngSuggest, addNewOrRow, addOrRow, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, newRecipe, openOffDetail, openOffLink, openProd, openSplit, prodById, prodEdit, products, recipes, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngUnit, setNewRecipe, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderProductCard = (rowKey) => {
@@ -5085,8 +5195,13 @@ function createSharedViews(ctx) {
     const sugg = ingSuggest === key && q.length >= 2 ? matchProducts(products, q) : [];
     const unit = typeof ing === "object" && ing ? ingUnit(ing, p) || null : null;
     const amountVal = typeof ing === "object" && ing && ing.amount != null ? String(ing.amount).replace(".", ",") : "";
+    // ADR-037: or-groep — alleen de eerste regel van de groep is de "hoofd"regel (met of +); de rest ingesprongen
+    const rec = (recipes || []).find((x) => x.id === rid);
+    const recIngs = rec ? rec.ingredients || [] : [];
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    const isAlt = !!g && recIngs.findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== idx;
     return (
-      /*#__PURE__*/React.createElement("div", { "key": idx, "className": "ingrow" }, /*#__PURE__*/React.createElement("input", { "className": "qty", "style": { width: "2.4rem" }, "value": amountVal, "placeholder": "#", "title": __t("Aantal"), "onChange": (e) => setIngAmount(rid, idx, e.target.value), "onBlur": () => commitIngAmount(rid, idx) }), unit ? (
+      /*#__PURE__*/React.createElement("div", { "key": idx, "className": "ingrow" + (isAlt ? " orindent" : "") }, isAlt && /*#__PURE__*/React.createElement("span", { "className": "orlab" }, __t("of")), /*#__PURE__*/React.createElement("input", { "className": "qty", "style": { width: "2.4rem" }, "value": amountVal, "placeholder": "#", "title": __t("Aantal"), "onChange": (e) => setIngAmount(rid, idx, e.target.value), "onBlur": () => commitIngAmount(rid, idx) }), unit ? (
           UNIT_GROUP[unit] ? (
             /*#__PURE__*/React.createElement("select", { "className": "border rounded-lg px-1 py-1.5 text-xs text-stone-600 shrink-0", "style": { width: "4.4rem" }, "value": unit, "title": __t("Eenheid (alleen converteerbare eenheden wijzigbaar)"), "onChange": (e) => setIngUnit(rid, idx, e.target.value) }, UNIT_GROUP[unit].map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u))))
           ) : (
@@ -5112,14 +5227,9 @@ function createSharedViews(ctx) {
           /*#__PURE__*/React.createElement("span", { "className": "shrink-0 flex gap-1" }, ing.tags.map((tg) => (
               /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen", "onClick": () => setIngTags(rid, idx, ing.tags.filter((x) => x !== tg)) }, tg)
             )))
-        ), orOpen === key ? (
-          /*#__PURE__*/React.createElement("input", { "className": "border rounded-lg px-1 py-1.5 text-xs shrink-0", "style": { width: "6rem" }, "value": orDrafts[key] || "", "placeholder": __t("of …"), "title": __t("Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"), "onChange": (e) => setOrDraft(key, e.target.value), "onKeyDown": (e) => {
-              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
-              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
-            }, "onBlur": () => { if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); } })
-        ) : (
-          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": __t("Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)"), "onClick": () => setOrOpen(key) }, __t("of +"))
-        ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setRecipes((rs) => rs.map((r) => (r.id !== rid ? r : { ...r, ingredients: (r.ingredients || []).filter((_, j) => j !== idx) }))) }, "✕"))
+        ), !isAlt && (
+          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": t("Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)"), "onClick": () => addOrRow(rid, idx) }, __t("of +"))
+        ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setRecipes((rs) => rs.map((r) => (r.id !== rid ? r : { ...r, ingredients: normalizeOrGroups((r.ingredients || []).filter((_, j) => j !== idx)) }))) }, "✕"))
     );
   };
 
@@ -5133,8 +5243,11 @@ function createSharedViews(ctx) {
     const sugg = ingSuggest === key && q.length >= 2 ? matchProducts(products, q) : [];
     const unit = ingUnit(ing, p) || null;
     const amountVal = ing && ing.amount != null ? String(ing.amount).replace(".", ",") : "";
+    // ADR-037: or-groep — alleen de hoofdregel heeft de of +-knop; alternatieven zijn ingesprongen
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    const isAlt = !!g && ((newRecipe.ingredients || []).findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== idx);
     return (
-      /*#__PURE__*/React.createElement("div", { "key": idx, "className": "ingrow" }, /*#__PURE__*/React.createElement("input", { "className": "qty", "style": { width: "2.4rem" }, "value": amountVal, "placeholder": "#", "title": __t("Aantal"), "onChange": (e) => setNewIngAmount(idx, e.target.value), "onBlur": () => commitNewIngAmount(idx) }), unit ? (
+      /*#__PURE__*/React.createElement("div", { "key": idx, "className": "ingrow" + (isAlt ? " orindent" : "") }, isAlt && /*#__PURE__*/React.createElement("span", { "className": "orlab" }, __t("of")), /*#__PURE__*/React.createElement("input", { "className": "qty", "style": { width: "2.4rem" }, "value": amountVal, "placeholder": "#", "title": __t("Aantal"), "onChange": (e) => setNewIngAmount(idx, e.target.value), "onBlur": () => commitNewIngAmount(idx) }), unit ? (
           UNIT_GROUP[unit] ? (
             /*#__PURE__*/React.createElement("select", { "className": "border rounded-lg px-1 py-1.5 text-xs text-stone-600 shrink-0", "style": { width: "4.4rem" }, "value": unit, "title": __t("Eenheid (alleen converteerbare eenheden wijzigbaar)"), "onChange": (e) => setNewIngUnit(idx, e.target.value) }, UNIT_GROUP[unit].map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u))))
           ) : (
@@ -5160,14 +5273,9 @@ function createSharedViews(ctx) {
           /*#__PURE__*/React.createElement("span", { "className": "shrink-0 flex gap-1" }, ing.tags.map((tg) => (
               /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": PN && PN.isOrTag(tg) ? "Of-relatie (één van deze producten) — klik om te verwijderen" : "Per-recept tag (geldt alleen in dit recept) — klik om te verwijderen", "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).map((x, j) => (j === idx && x && typeof x === "object" ? { ...x, tags: (x.tags || []).filter((t2) => t2 !== tg) } : x)) })) }, tg)
             )))
-        ), orOpen === key ? (
-          /*#__PURE__*/React.createElement("input", { "className": "border rounded-lg px-1 py-1.5 text-xs shrink-0", "style": { width: "6rem" }, "value": orDrafts[key] || "", "placeholder": __t("of …"), "title": __t("Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"), "onChange": (e) => setOrDraft(key, e.target.value), "onKeyDown": (e) => {
-              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
-              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
-            }, "onBlur": () => { if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); } })
-        ) : (
-          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": __t("Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)"), "onClick": () => setOrOpen(key) }, __t("of +"))
-        ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).filter((_, j) => j !== idx) })) }, "✕"))
+        ), !isAlt && (
+          /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0", "title": t("Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)"), "onClick": () => addNewOrRow(idx) }, __t("of +"))
+        ), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Ingrediënt verwijderen"), "onClick": () => setNewRecipe((nr) => ({ ...nr, ingredients: normalizeOrGroups((nr.ingredients || []).filter((_, j) => j !== idx)) })) }, "✕"))
     );
   };
 
@@ -5270,7 +5378,7 @@ const { CAT_LABEL, CAT_STYLE, TIME_LABEL } = __imp5;
 
 function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderMenuTab = () => (
@@ -5339,12 +5447,35 @@ function createMenuTab(ctx) {
                 ), /*#__PURE__*/React.createElement("button", { "title": entry && entry.locked ? t("Ontgrendelen") : t("Vergrendelen"), "onClick": () => entry && setDay(i, { ...entry, locked: !entry.locked }), "className": `shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center ${entry && entry.locked ? "bg-amber-100 text-amber-700" : "bg-stone-100 text-stone-400"}` }, entry && entry.locked ? "🔒" : "🔓")), openDay === key && entry && entry.locked && r && (
                 /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "metarow mb-2" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((tg) => (
                       /*#__PURE__*/React.createElement("span", { "key": tg, "className": "tag" }, tg)
-                    ))), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2" }, (r.ingredients || []).filter(Boolean).map((ing, ii) => {
-                      const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
-                      return (
-                        /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "prodchip", "onClick": () => p && openProdCard("menu-" + key, p.id) }, ingLabel(ing, prodById))
-                      );
-                    })), renderProductCard("menu-" + key), dishImgs[entry.id] && (
+                    ))), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), (() => {
+                    // ADR-037: or-groep als klikbaar blok met radio per optie (definitieve keuze voor deze dag);
+                    // losse ingrediënten als prodchip
+                    const ings = (r.ingredients || []).filter(Boolean);
+                    const groups = {};
+                    ings.forEach((ing, ii) => {
+                      const g = typeof ing === "object" && ing ? ing.orGroup : null;
+                      if (g) (groups[g] = groups[g] || []).push(ii);
+                    });
+                    const loose = ings.map((ing, ii) => ({ ing, ii })).filter((x) => !(typeof x.ing === "object" && x.ing && x.ing.orGroup));
+                    return (
+                      /*#__PURE__*/React.createElement("div", { "className": "mb-2" }, loose.length > 0 && (
+                          /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-1 items-center" }, loose.map(({ ing, ii }) => {
+                              const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
+                              return (
+                                /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "prodchip", "onClick": () => p && openProdCard("menu-" + key, p.id) }, ingLabel(ing, prodById))
+                              );
+                            }))
+                        ), Object.keys(groups).map((g) => (
+                          /*#__PURE__*/React.createElement("div", { "key": g, "className": "orblock orpick" }, /*#__PURE__*/React.createElement("div", { "className": "orhead" }, /*#__PURE__*/React.createElement("span", { "className": "ofchip" }, __t("OF")), t("kies 1 van deze — klik een regel voor een definitieve keuze")), groups[g].map((ii) => {
+                              const ing = ings[ii];
+                              const sel = !!(entry.orChoice && entry.orChoice[g] === ii);
+                              return (
+                                /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "orow" + (sel ? " on" : ""), "title": t("Kies dit product voor deze dag"), "onClick": () => setOrChoice(key, g, sel ? null : ii) }, /*#__PURE__*/React.createElement("span", { "className": "radio" + (sel ? " on" : "") }), /*#__PURE__*/React.createElement("span", { "className": "grow2" }, ingLabel(ing, prodById)))
+                              );
+                            }))
+                        )))
+                    );
+                  })(), renderProductCard("menu-" + key), dishImgs[entry.id] && (
                     /*#__PURE__*/React.createElement("img", { "src": dishImgs[entry.id], "alt": r.name, "className": "mb-2", "style": { width: "100%", maxHeight: "140px", objectFit: "cover", borderRadius: "0.75rem" } })
                   ), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"))
               ), eatersOpen === key && entry && !isCustom && (
@@ -5517,12 +5648,29 @@ function createRecipesTab(ctx) {
               ), sortLast && (
                 /*#__PURE__*/React.createElement("span", { "className": `last${lastKey ? "" : " unknown"}`, "title": lastKey ? t("Laatst gegeten: {datum}", { datum: lastKey }) : t("Nog nooit vergrendeld gegeten") }, `🔒 ${agoLabel(lastKey, todayKey)}`)
               )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), (r.ingredients || []).filter(Boolean).length > 0 ? (
-              /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2" }, (r.ingredients || []).filter(Boolean).map((ing, ii) => {
-                  const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
-                  return (
-                    /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "prodchip", "onClick": () => p && openProdCard("rec-" + r.id, p.id) }, ingLabel(ing, prodById))
-                  );
-                }))
+              /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mb-2 items-center" }, (() => {
+                  // ADR-037: or-groep als één OF-tag (breedte = tekst); losse ingrediënten als prodchip
+                  const ings = (r.ingredients || []).filter(Boolean);
+                  const items = [];
+                  ings.forEach((ing, ii) => {
+                    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+                    if (g) {
+                      if (ings.findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== ii) return;
+                      const members = ings.filter((x) => typeof x === "object" && x && x.orGroup === g);
+                      items.push({ or: true, key: "or-" + g, label: members.map((m) => ingLabel(m, prodById)).join(" · ") });
+                    } else {
+                      items.push({ or: false, key: "ing-" + ii, ing });
+                    }
+                  });
+                  return items.map((it) => (it.or ? (
+                    /*#__PURE__*/React.createElement("span", { "key": it.key, "className": "ortag", "title": t("Of-groep: kies 1 van deze producten") }, /*#__PURE__*/React.createElement("span", { "className": "ofchip" }, __t("OF")), /*#__PURE__*/React.createElement("span", { "className": "sum" }, it.label))
+                  ) : (
+                    /*#__PURE__*/React.createElement("button", { "key": it.key, "type": "button", "className": "prodchip", "onClick": () => {
+                      const p = typeof it.ing === "object" && it.ing && it.ing.pid ? prodById[it.ing.pid] : null;
+                      if (p) openProdCard("rec-" + r.id, p.id);
+                    } }, ingLabel(it.ing, prodById))
+                  )));
+                })())
             ) : (
               /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-400 mb-2" }, __t("geen ingrediënten bekend"))
             ), renderProductCard("rec-" + r.id), /*#__PURE__*/React.createElement("div", { "className": "mb-2" }, dishImgs[r.id] ? (
@@ -5755,7 +5903,7 @@ function createShoppingTab(ctx) {
                       /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard(r.key, r.pid) }, r.label)
                     ) : (
                       r.label
-                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), showDate && r.dayKeys.map((dk, i) => (
+                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), r.orWarn && /*#__PURE__*/React.createElement("span", { "className": "warn", "title": t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst") }, "❗"), showDate && r.dayKeys.map((dk, i) => (
                       /*#__PURE__*/React.createElement("span", { "key": dk, "className": `datechip${i === r.dayKeys.length - 1 ? " last" : ""}` }, `${dayShortOf(dk)} ${fmtDay(dk)}`)
                     ))), r.mkt && (
                     /*#__PURE__*/React.createElement("span", { "className": "ml-auto chip mkt", "title": __t("Winkelvoorkeur: dit artikel wordt daar gehaald") }, marketChip(r.mkt))

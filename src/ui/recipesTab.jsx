@@ -57,15 +57,35 @@ export function createRecipesTab(ctx) {
             </div>
             <div className="text-xs font-semibold text-stone-700 mb-1">Ingrediënten</div>
             {(r.ingredients || []).filter(Boolean).length > 0 ? (
-              <div className="flex flex-wrap gap-1 mb-2">
-                {(r.ingredients || []).filter(Boolean).map((ing, ii) => {
-                  const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
-                  return (
-                    <button key={ii} type="button" className="prodchip" onClick={() => p && openProdCard("rec-" + r.id, p.id)}>
-                      {ingLabel(ing, prodById)}
+              <div className="flex flex-wrap gap-1 mb-2 items-center">
+                {(() => {
+                  // ADR-037: or-groep als één OF-tag (breedte = tekst); losse ingrediënten als prodchip
+                  const ings = (r.ingredients || []).filter(Boolean);
+                  const items = [];
+                  ings.forEach((ing, ii) => {
+                    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+                    if (g) {
+                      if (ings.findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== ii) return;
+                      const members = ings.filter((x) => typeof x === "object" && x && x.orGroup === g);
+                      items.push({ or: true, key: "or-" + g, label: members.map((m) => ingLabel(m, prodById)).join(" · ") });
+                    } else {
+                      items.push({ or: false, key: "ing-" + ii, ing });
+                    }
+                  });
+                  return items.map((it) => (it.or ? (
+                    <span key={it.key} className="ortag" title={t("Of-groep: kies 1 van deze producten")}>
+                      <span className="ofchip">OF</span>
+                      <span className="sum">{it.label}</span>
+                    </span>
+                  ) : (
+                    <button key={it.key} type="button" className="prodchip" onClick={() => {
+                      const p = typeof it.ing === "object" && it.ing && it.ing.pid ? prodById[it.ing.pid] : null;
+                      if (p) openProdCard("rec-" + r.id, p.id);
+                    }}>
+                      {ingLabel(it.ing, prodById)}
                     </button>
-                  );
-                })}
+                  )));
+                })()}
               </div>
             ) : (
               <div className="text-xs text-stone-400 mb-2">geen ingrediënten bekend</div>

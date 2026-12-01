@@ -10,7 +10,7 @@ import { CAT_LABEL, CAT_STYLE, TIME_LABEL } from "./labels.js";
 
 export function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderMenuTab = () => (
@@ -177,16 +177,48 @@ export function createMenuTab(ctx) {
                     ))}
                   </div>
                   <div className="text-xs font-semibold text-stone-700 mb-1">Ingrediënten</div>
-                  <div className="flex flex-wrap gap-1 mb-2">
-                    {(r.ingredients || []).filter(Boolean).map((ing, ii) => {
-                      const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
-                      return (
-                        <button key={ii} type="button" className="prodchip" onClick={() => p && openProdCard("menu-" + key, p.id)}>
-                          {ingLabel(ing, prodById)}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {(() => {
+                    // ADR-037: or-groep als klikbaar blok met radio per optie (definitieve keuze voor deze dag);
+                    // losse ingrediënten als prodchip
+                    const ings = (r.ingredients || []).filter(Boolean);
+                    const groups = {};
+                    ings.forEach((ing, ii) => {
+                      const g = typeof ing === "object" && ing ? ing.orGroup : null;
+                      if (g) (groups[g] = groups[g] || []).push(ii);
+                    });
+                    const loose = ings.map((ing, ii) => ({ ing, ii })).filter((x) => !(typeof x.ing === "object" && x.ing && x.ing.orGroup));
+                    return (
+                      <div className="mb-2">
+                        {loose.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mb-1 items-center">
+                            {loose.map(({ ing, ii }) => {
+                              const p = typeof ing === "object" && ing && ing.pid ? prodById[ing.pid] : null;
+                              return (
+                                <button key={ii} type="button" className="prodchip" onClick={() => p && openProdCard("menu-" + key, p.id)}>
+                                  {ingLabel(ing, prodById)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {Object.keys(groups).map((g) => (
+                          <div key={g} className="orblock orpick">
+                            <div className="orhead"><span className="ofchip">OF</span>{t("kies 1 van deze — klik een regel voor een definitieve keuze")}</div>
+                            {groups[g].map((ii) => {
+                              const ing = ings[ii];
+                              const sel = !!(entry.orChoice && entry.orChoice[g] === ii);
+                              return (
+                                <button key={ii} type="button" className={"orow" + (sel ? " on" : "")} title={t("Kies dit product voor deze dag")} onClick={() => setOrChoice(key, g, sel ? null : ii)}>
+                                  <span className={"radio" + (sel ? " on" : "")}></span>
+                                  <span className="grow2">{ingLabel(ing, prodById)}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                   {renderProductCard("menu-" + key)}
                   {dishImgs[entry.id] && (
                     <img src={dishImgs[entry.id]} alt={r.name} className="mb-2" style={{ width: "100%", maxHeight: "140px", objectFit: "cover", borderRadius: "0.75rem" }} />

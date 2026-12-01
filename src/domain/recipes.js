@@ -1,5 +1,59 @@
 // Receptenpool (ADR-006/ADR-013): startpool, timeCat-migratie en normalisatie.
+import { PN } from "../lib/externals.js";
+
 export const TIME_CATS = ["kort", "normaal", "lang"];
+
+// ---- ADR-037: of-relaties als aparte productregels (orGroup) ----
+let orSeq = 0;
+export function newOrGroupId() {
+  orSeq += 1;
+  return "og-" + Date.now().toString(36) + orSeq.toString(36) + Math.random().toString(36).slice(2, 6);
+}
+// Verwijdert orGroup van groepen met minder dan 2 leden (dan is er geen of-relatie meer).
+export function normalizeOrGroups(ingredients) {
+  const arr = (ingredients || []).filter(Boolean);
+  const counts = {};
+  arr.forEach((ing) => {
+    if (typeof ing === "object" && ing && ing.orGroup) counts[ing.orGroup] = (counts[ing.orGroup] || 0) + 1;
+  });
+  return arr.map((ing) => {
+    if (typeof ing === "object" && ing && ing.orGroup && (counts[ing.orGroup] || 0) < 2) {
+      const copy = { ...ing };
+      delete copy.orGroup;
+      return copy;
+    }
+    return ing;
+  });
+}
+// Migreert een legacy or-tag ("bulgur of rijst", ADR-025) naar aparte ingrediënt-rijen met orGroup:
+// de hoofdregel behoudt pid/naam/aantal/eenheid; elk ander deel wordt een eigen rij eronder.
+function migrateOrTags(ingredients) {
+  const out = [];
+  (ingredients || []).forEach((ing) => {
+    if (typeof ing === "object" && ing && Array.isArray(ing.tags) && PN && PN.isOrTag) {
+      const orTag = ing.tags.find((tg) => PN.isOrTag(tg));
+      if (orTag) {
+        const parts = (PN.parseOrTag(orTag) || []).map((s) => String(s).trim()).filter(Boolean);
+        const tags = ing.tags.filter((tg) => tg !== orTag);
+        const mainName = String(ing.name || "").toLowerCase();
+        const base = { ...ing, tags };
+        if (parts.length >= 2) {
+          const g = newOrGroupId();
+          out.push({ ...base, orGroup: g });
+          parts.slice(1).forEach((part) => {
+            if (part.toLowerCase() === mainName) return;
+            out.push({ pid: null, amount: ing.amount != null ? ing.amount : null, unit: ing.unit || null, name: part, orGroup: g, tags: [] });
+          });
+          return;
+        }
+        out.push(base);
+        return;
+      }
+    }
+    out.push(ing);
+  });
+  return out;
+}
 
 // Migratie van oude `time` (minuten) naar timeCat: <= 25 min kort, >= 45 min lang, anders normaal.
 export function timeCatFromTime(time) {
@@ -18,7 +72,7 @@ export function normalizeRecipe(r) {
   delete out.cook;
   const normTags = (arr) => [...new Set((arr || []).map((tg) => String(tg || "").trim().toLowerCase()).filter(Boolean))];
   out.tags = Array.isArray(out.tags) ? normTags(out.tags) : [];
-  out.ingredients = out.ingredients.map((ing) => (typeof ing === "object" && ing && Array.isArray(ing.tags) ? { ...ing, tags: normTags(ing.tags) } : ing));
+  out.ingredients = normalizeOrGroups(migrateOrTags(out.ingredients.map((ing) => (typeof ing === "object" && ing && Array.isArray(ing.tags) ? { ...ing, tags: normTags(ing.tags) } : ing))));
   return out;
 }
 
