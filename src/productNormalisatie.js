@@ -191,8 +191,9 @@
 
   /**
    * Splitst een product in aparte producten.
-   * - relation 'or': elke koppeling wijst naar het eerste onderdeel en krijgt
-   *   één or-tag met alle opties ("a of b"); overige tags blijven behouden.
+   * - relation 'or': elke koppeling wordt een or-groep (ADR-037): de eerste rij wijst
+   *   naar het eerste onderdeel, elke volgende rij naar een next onderdeel (zelfde
+   *   amount/unit, alle met dezelfde orGroup); overige tags blijven behouden.
    * - relation 'and': elke koppeling wordt vervangen door één ingrediënt per
    *   onderdeel (zelfde amount/unit/tags).
    * - resolveExisting(name) -> bestaand product (hergebruik) of null; makeId() -> nieuw id.
@@ -225,8 +226,7 @@
       return copy;
     });
 
-    const first = partProducts[0];
-    const orTag = relation === 'or' ? makeOrTag(names) : null;
+    const orGroupId = 'og-' + Math.random().toString(36).slice(2, 10);
 
     recipes.forEach(function (r) {
       const out = [];
@@ -234,8 +234,9 @@
         if (typeof ing === 'object' && ing && ing.productId === id) {
           if (relation === 'or') {
             const tags = (ing.tags || []).filter(function (t) { return !isOrTag(t); });
-            if (orTag) tags.push(orTag);
-            out.push({ ...ing, productId: first.id, name: first.name, tags: tags });
+            partProducts.forEach(function (pp) {
+              out.push({ ...ing, productId: pp.id, name: pp.name, tags: tags.slice(), orGroup: orGroupId });
+            });
           } else {
             partProducts.forEach(function (pp) {
               out.push({ ...ing, productId: pp.id, name: pp.name, tags: (ing.tags || []).slice() });

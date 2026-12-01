@@ -188,6 +188,7 @@ export function createShoppingTab(ctx) {
                       r.label
                     )}
                     {r.note && <span className="text-stone-400">{` ${r.note}`}</span>}
+                    {r.orWarn && <span className="warn" title={t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst")}>❗</span>}
                     {showDate && r.dayKeys.map((dk, i) => (
                       <span key={dk} className={`datechip${i === r.dayKeys.length - 1 ? " last" : ""}`}>{`${dayShortOf(dk)} ${fmtDay(dk)}`}</span>
                     ))}

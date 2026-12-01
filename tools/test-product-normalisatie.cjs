@@ -96,12 +96,13 @@ const check = (name, ok) => { console.log((ok ? "PASS" : "FAIL") + " - " + name)
   let n = 0;
   const makeId = () => "p-new" + (++n);
 
-  // OF: koppeling -> eerste onderdeel + 1 or-tag met alle opties; overige tags behouden
+  // OF: koppeling -> or-groep (ADR-037): aparte rij per onderdeel, zelfde orGroup; overige tags behouden
   const or = PN.splitProduct({ products, recipes, id: "p1", parts: [{ name: "bulgur" }, { name: "rijst" }], relation: "or", resolveExisting: () => null, makeId });
   check("#80: split OF -> origineel weg, 2 nieuwe producten", or.products.length === 2 && !or.products.some((p) => p.id === "p1") && or.parts.length === 2);
-  const ingOr = or.recipes[0].ingredients[0];
-  check("#80: split OF -> ingrediënt wijst naar eerste onderdeel", ingOr.productId === or.parts[0].id);
-  check("#80: split OF -> 1 or-tag 'bulgur of rijst' + bestaande tag 'vega' behouden", ingOr.tags.indexOf("bulgur of rijst") !== -1 && ingOr.tags.indexOf("vega") !== -1 && ingOr.tags.length === 2);
+  const orIngs = or.recipes[0].ingredients;
+  check("#80: split OF -> 2 aparte rijen, eerste wijst naar eerste onderdeel", orIngs.length === 2 && orIngs[0].productId === or.parts[0].id && orIngs[1].productId === or.parts[1].id);
+  check("#80: split OF -> zelfde orGroup op beide rijen + amount/unit übernommen", orIngs[0].orGroup === orIngs[1].orGroup && orIngs.every((i) => i.amount === 200 && i.unit === "g"));
+  check("#80: split OF -> bestaande tag 'vega' behouden, geen or-tag meer", orIngs.every((i) => i.tags.indexOf("vega") !== -1 && !PN.isOrTag((i.tags || []).join(","))));
   check("#80: split OF -> undo-entry", or.undo.type === "split" && or.undo.productsBefore.length === 1);
 
   // EN: elke koppeling -> aparte ingrediënt-rij per onderdeel
@@ -120,7 +121,7 @@ const check = (name, ok) => { console.log((ok ? "PASS" : "FAIL") + " - " + name)
     makeId,
   });
   check("#80: split hergebruikt bestaand product (productKey) en keeps eigen naam", reuse.parts[0].name === "Bulgur" && reuse.parts[1].id === "p-rijst" && reuse.products.length === 2);
-  check("#80: split OF met aangepaste naam -> or-tag 'bulgur of rijst'", reuse.recipes[0].ingredients[0].tags.indexOf("bulgur of rijst") !== -1);
+  check("#80: split OF met aangepaste naam -> or-groep met hergebruikt product als 2e rij", reuse.recipes[0].ingredients.length === 2 && reuse.recipes[0].ingredients[0].orGroup === reuse.recipes[0].ingredients[1].orGroup && reuse.recipes[0].ingredients[1].productId === "p-rijst");
 
   let threw1 = false; let threw2 = false;
   try { PN.splitProduct({ products, recipes, id: "p1", parts: [{ name: "alleen" }], relation: "or", makeId }); } catch (e) { threw1 = true; }
@@ -289,8 +290,7 @@ const SEED_MERGE = {
   check("#80 UI: na split OF: origineel 'Bulgur/rijst' weg, 'bulgur' + 'rijst' erbij (naast Kaas)", prods.length === 3 && !prods.some((p) => p.name === "Bulgur/rijst") && prods.some((p) => p.name === "bulgur") && prods.some((p) => p.name === "rijst"));
   const bulgur = prods.find((p) => p.name === "bulgur");
   const r = t.recipesState().find((x) => x.id === "r-pilav");
-  check("#80 UI: ingrediënt wijst naar eerste onderdeel (bulgur)", r.ingredients[0].pid === bulgur.id);
-  check("#80 UI: 1 or-tag 'bulgur of rijst' op het ingrediënt", r.ingredients[0].tags.length === 1 && r.ingredients[0].tags[0] === "bulgur of rijst");
+  check("#80 UI: ingrediënt-rijen in or-groep: 2 rijen, eerste wijst naar bulgur", r.ingredients.length === 2 && r.ingredients[0].pid === bulgur.id && r.ingredients[0].orGroup === r.ingredients[1].orGroup && r.ingredients[1].pid !== bulgur.id);
   h = t.html();
   check("#80 UI: toast 'Gesplitst in 2 producten'", h.indexOf("Gesplitst in 2 producten") !== -1);
   const undoBtn = t.btnByTitle("Wijziging terugdraaien");
@@ -299,7 +299,7 @@ const SEED_MERGE = {
   check("#80 UI: undo herstelt origineel product + koppeling", t.productsState().some((p) => p.name === "Bulgur/rijst") && t.recipesState().find((x) => x.id === "r-pilav").ingredients[0].pid === "p-mix");
 }
 
-// ---------- App-UI 3: of-relatie bij een recept (1 tag 'bulgur of rijst') ----------
+// ---------- App-UI 3: of-relatie bij een recept als aparte productregels (ADR-037, orGroup) ----------
 {
   const SEED_OR = {
     settings: BASE_SETTINGS,
@@ -314,31 +314,24 @@ const SEED_MERGE = {
   const editBtn = t.btnByTitle("Recept bewerken");
   check("#80 UI: ✏️ 'Recept bewerken' aanwezig", !!editBtn);
   editBtn.props.onClick();
-  const orBtn = t.btnByTitle("Of-alternatief toevoegen");
+  const orBtn = t.btnByTitle("Of-alternatief toevoegen als extra productregel");
   check("#80 UI: 'of +'-knop in de ingrediënt-rij", !!orBtn);
   orBtn.props.onClick();
-  let orInput = t.findNode((n) => n.type === "input" && n.props.placeholder === "of …");
-  check("#80 UI: of-invoerveld open", !!orInput);
-  orInput.props.onChange({ target: { value: "rijst" } });
-  orInput = t.findNode((n) => n.type === "input" && n.props.placeholder === "of …");
-  orInput.props.onKeyDown({ key: "Enter", preventDefault() {} });
   let r = t.recipesState().find((x) => x.id === "r-pilav");
-  check("#80 UI: Enter -> 1 tag 'bulgur of rijst' op het ingrediënt", r.ingredients[0].tags.length === 1 && r.ingredients[0].tags[0] === "bulgur of rijst");
-  check("#80 UI: or-tag zichtbaar als chip in de rij", t.html().indexOf("bulgur of rijst") !== -1);
-  // tweede alternatief -> zelfde tag aangevuld
-  t.btnByTitle("Of-alternatief toevoegen").props.onClick();
-  orInput = t.findNode((n) => n.type === "input" && n.props.placeholder === "of …");
-  orInput.props.onChange({ target: { value: "couscous" } });
-  orInput = t.findNode((n) => n.type === "input" && n.props.placeholder === "of …");
-  orInput.props.onKeyDown({ key: "Enter", preventDefault() {} });
+  check("#80 UI: klik 'of +' voegt een lege productregel toe in dezelfde or-groep", r.ingredients.length === 2 && !!r.ingredients[0].orGroup && r.ingredients[0].orGroup === r.ingredients[1].orGroup && r.ingredients[1].name === "");
+  check("#80 UI: alternatief is ingesprongen (orindent) met 'of'-label", t.html().indexOf("orindent") !== -1 && t.html().indexOf("\"of\"") !== -1);
+  t.btnByTitle("Of-alternatief toevoegen als extra productregel").props.onClick();
   r = t.recipesState().find((x) => x.id === "r-pilav");
-  check("#80 UI: tweede alternatief -> nog steeds 1 tag: 'bulgur of rijst of couscous'", r.ingredients[0].tags.length === 1 && r.ingredients[0].tags[0] === "bulgur of rijst of couscous");
-  // chip klik -> or-tag verwijderd
-  const chip = t.findNode((n) => n.type === "button" && String(n.props.title || "").indexOf("Of-relatie") === 0);
-  check("#80 UI: or-tag-chip heeft title 'Of-relatie…'", !!chip);
-  chip.props.onClick();
+  check("#80 UI: tweede klik -> 3e lege regel in de groep", r.ingredients.length === 3 && r.ingredients.every((i) => i.orGroup === r.ingredients[0].orGroup));
+  const ofBtns = t.findAll((n) => n.type === "button" && String(n.props.title || "").indexOf("Of-alternatief toevoegen als extra productregel") === 0);
+  check("#80 UI: alleen de hoofdregel toont 'of +' (1 knop bij 3 regels)", ofBtns.length === 1);
+  const delBtns = () => t.findAll((n) => n.type === "button" && n.props.title === "Ingrediënt verwijderen");
+  delBtns()[1].props.onClick();
   r = t.recipesState().find((x) => x.id === "r-pilav");
-  check("#80 UI: klik op de chip verwijdert de of-tag", (r.ingredients[0].tags || []).length === 0);
+  check("#80 UI: alternatief verwijderen -> groep van 2 houdt orGroup", r.ingredients.length === 2 && r.ingredients.every((i) => i.orGroup === r.ingredients[0].orGroup));
+  delBtns()[1].props.onClick();
+  r = t.recipesState().find((x) => x.id === "r-pilav");
+  check("#80 UI: groep tot 1 lid teruggebracht -> orGroup gewist", r.ingredients.length === 1 && !r.ingredients[0].orGroup);
 }
 
 // ---------- App-UI 3 (#84): toast-symbolen echt tonen, ✕ sluit zonder undo, header toont merge-knop bij ≥2 selects ----------

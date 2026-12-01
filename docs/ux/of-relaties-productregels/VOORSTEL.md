@@ -96,19 +96,14 @@ za 28 nov – vr 4 dec (vandaag = di 1 dec).
    500 g wortels ❗`); beslist = alleen het gekozen product (✅ akkoord, r2-04b / 04-versie-B).
 
 ## Open vragen
-- Geen. Alle 4 schermen akkoord → bij *) wordt geïmplementeerd.
+- Geen. Alle 4 schermen akkoord (ronde 3).
 
-*) Implementatie (zelfde PR, volgende commit(s)): `docs/SPECS.md` + `docs/INTENT.md`, nieuw ADR
-(opvolger ADR-025: of-groep als aparte ingrediënt-rijen met groeps-id; keuze per datum in
-`menuByDate`; boodschappenlijst: onbeslist = alle opties in 1 regel met ❗, beslist = alleen de
-keuze), tests in `tools/test-*.cjs`, code in `src/` (recepten edit/readonly, weekmenu-keuze,
-boodschappenlijst), `npm run build` + `npm test` + `npm run verify`, en CACHE_VERSION (`sw.js`)
-+ `?v=` (`index.html`) bump in dezelfde PR.
-
-## Na akkoord per scherm (zelfde PR, volgende ronde)
-- `docs/SPECS.md` + `docs/INTENT.md` bijwerken, nieuw ADR (opvolger van ADR-025: or-groep als
-  apparte ingrediënt-rijen met groeps-id i.p.v. één or-tag; keuze per datum in `menuByDate`;
-  boodschappenlijst: onbeslist = alle opties met ❗, beslist = alleen keuze).
-- Tests in `tools/test-*.cjs` (render-harness), implementatie in `src/` (recepten edit/readonly,
-  weekmenu-keuze, boodschappenlijst), `npm run build` + `npm test` + `npm run verify`.
-- CACHE_VERSION (`sw.js`) + `?v=` (`index.html`) bumpen in dezelfde PR als de app-wijziging.
+## Status: ✅ geïmplementeerd (zelfde PR)
+- ADR-037 (`docs/adr/ADR-037-of-relaties-als-productregels.md`); `docs/SPECS.md` + `docs/INTENT.md` bijgewerkt.
+- Code: `src/domain/recipes.js` (orGroup + migratie), `src/productNormalisatie.js` (split OF → orGroup),
+  `src/state/store.js` (addOrRow/addNewOrRow/setOrChoice + boodschappen-rijen), `src/ui/components.jsx`
+  (edit-indentatie), `src/ui/recipesTab.jsx` (OF-tag), `src/ui/menuTab.jsx` (radio-keuze),
+  `src/ui/shoppingTab.jsx` (❗), `styles.css`, i18n nl/en/fr/de.
+- Tests: `tools/test-of-relaties.cjs` (18 checks) + `tools/test-product-normalisatie.cjs` aangepast;
+  `npm run build`, `npm test`, `npm run verify`, `npm run lint`, `npm run typecheck` groen.
+- Cache-bump in deze PR: `CACHE_VERSION` → `weekmenu-app-v40` (`sw.js`), `?v=40` (`index.html`).

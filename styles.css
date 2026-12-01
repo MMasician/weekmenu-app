@@ -363,3 +363,27 @@ button.tag:hover { background: var(--stone-300); color: var(--stone-700); }
    platformen alleen 2 letters) */
 .flagicon { display: inline-block; border-radius: 3px; flex-shrink: 0; }
 .iconbtn.flagbtn { padding: 0; }
+
+/* --- ADR-037: of-relaties als aparte productregels (orGroup) --- */
+/* edit-modus: alternatieven ingesprongen onder de hoofdregel met "of"-label en connectielijn */
+.orindent { margin-left: 1rem; padding-left: .55rem; border-left: 2px solid var(--emerald-400); }
+.orlab { font-size: 10px; font-weight: 800; color: var(--accent-text); width: 1rem; flex-shrink: 0; }
+/* readonly: or-groep als één OF-tag, breedte past zich aan de tekst aan (niet schermvullend) */
+.ortag { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--emerald-400);
+  background: var(--emerald-50); color: var(--accent-text); border-radius: 9999px;
+  padding: .2rem .55rem; font-size: .75rem; font-weight: 600; max-width: 100%; }
+.ortag .sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ofchip { background: var(--accent); color: var(--on-accent); border-radius: .25rem; padding: .0625rem .3rem; font-size: 9px; font-weight: 800; }
+/* weekmenu: or-groep als klikbaar blok met radio per optie */
+.orblock { border: 1px solid var(--emerald-400); background: var(--emerald-50); border-radius: .75rem; padding: .45rem .6rem; margin: .25rem 0; }
+.orhead { display: flex; align-items: center; gap: .375rem; font-size: 10px; font-weight: 700; color: var(--accent-text); margin-bottom: .3rem; text-transform: uppercase; letter-spacing: .04em; }
+.orow { display: flex; width: 100%; align-items: center; gap: .6rem; padding: .45rem .25rem; border: none;
+  background: none; border-radius: .4rem; font-size: .875rem; color: var(--stone-800); text-align: left; cursor: pointer; }
+.orow + .orow { border-top: 1px dashed var(--emerald-400); }
+.orow.on { background: var(--accent-soft-2); font-weight: 600; }
+.orow .grow2 { flex: 1; min-width: 0; }
+.radio { width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid var(--stone-300); flex-shrink: 0; background: var(--white); }
+.radio.on { border-color: var(--accent); background: radial-gradient(circle at center, var(--accent) 0 42%, var(--white) 46%); }
+/* boodschappenlijst: onbeslist or-groep -> amber uitroepteken achter de regel */
+.warn { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem;
+  border-radius: 9999px; background: var(--amber-100); color: var(--amber-700); font-size: 10px; font-weight: 800; flex-shrink: 0; }

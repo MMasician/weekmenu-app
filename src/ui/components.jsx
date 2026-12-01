@@ -1,6 +1,7 @@
 // Gedeelde render-helpers (product-kaart, ingrediënt-rijen) + highlightMatch.
 import React from "react";
 import { UNITS, UNIT_GROUP, ingUnit, matchProducts } from "../domain/catalog.js";
+import { normalizeOrGroups } from "../domain/recipes.js";
 import { t } from "../i18n/index.js";
 import { PN, OFF } from "../lib/externals.js";
 
@@ -114,7 +115,7 @@ export function SectionCard({ title, count = null, infoBtn = null, open, onToggl
 // vaste verpakkingen (blik/pak/zak/...) en tekst zonder getal blijven gelijk.
 
 export function createSharedViews(ctx) {
-  const { activeIngSuggest, addIngOr, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, openOffDetail, openOffLink, openProd, openSplit, orDrafts, orOpen, prodById, prodEdit, products, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngOr, setNewIngUnit, setNewRecipe, setOrDraft, setOrOpen, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
+  const { activeIngSuggest, addNewOrRow, addOrRow, addProdTag, allProductTags, commitIngAmount, commitNewIngAmount, deleteProductCatalog, infoOpen, ingDrafts, ingSuggest, marketChip, markets, newRecipe, openOffDetail, openOffLink, openProd, openSplit, prodById, prodEdit, products, recipes, removeProdTag, resolveIng, resolveNewIng, saveProductEdit, selectIngProduct, selectNewIngProduct, setActiveIngSuggest, setIngAmount, setIngDrafts, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setNewIngAmount, setNewIngUnit, setNewRecipe, setProdEdit, setRecipes, shopCats , usageCount } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   const renderProductCard = (rowKey) => {
@@ -243,8 +244,14 @@ export function createSharedViews(ctx) {
     const sugg = ingSuggest === key && q.length >= 2 ? matchProducts(products, q) : [];
     const unit = typeof ing === "object" && ing ? ingUnit(ing, p) || null : null;
     const amountVal = typeof ing === "object" && ing && ing.amount != null ? String(ing.amount).replace(".", ",") : "";
+    // ADR-037: or-groep — alleen de eerste regel van de groep is de "hoofd"regel (met of +); de rest ingesprongen
+    const rec = (recipes || []).find((x) => x.id === rid);
+    const recIngs = rec ? rec.ingredients || [] : [];
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    const isAlt = !!g && recIngs.findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== idx;
     return (
-      <div key={idx} className="ingrow">
+      <div key={idx} className={"ingrow" + (isAlt ? " orindent" : "")}>
+        {isAlt && <span className="orlab">of</span>}
         <input
           className="qty"
           style={{ width: "2.4rem" }}
@@ -312,28 +319,14 @@ export function createSharedViews(ctx) {
             ))}
           </span>
         )}
-        {orOpen === key ? (
-          <input
-            className="border rounded-lg px-1 py-1.5 text-xs shrink-0"
-            style={{ width: "6rem" }}
-            value={orDrafts[key] || ""}
-            placeholder="of …"
-            title="Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"
-            onChange={(e) => setOrDraft(key, e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
-              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
-            }}
-            onBlur={() => { if ((orDrafts[key] || "").trim()) addIngOr(rid, idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }}
-          />
-        ) : (
-          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title="Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)" onClick={() => setOrOpen(key)}>of +</button>
+        {!isAlt && (
+          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title={t("Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)")} onClick={() => addOrRow(rid, idx)}>of +</button>
         )}
         <button
           type="button"
           className="text-stone-300 hover:text-red-500 text-sm"
           title="Ingrediënt verwijderen"
-          onClick={() => setRecipes((rs) => rs.map((r) => (r.id !== rid ? r : { ...r, ingredients: (r.ingredients || []).filter((_, j) => j !== idx) })))}
+          onClick={() => setRecipes((rs) => rs.map((r) => (r.id !== rid ? r : { ...r, ingredients: normalizeOrGroups((r.ingredients || []).filter((_, j) => j !== idx)) })))}
         >
           ✕
         </button>
@@ -351,8 +344,12 @@ export function createSharedViews(ctx) {
     const sugg = ingSuggest === key && q.length >= 2 ? matchProducts(products, q) : [];
     const unit = ingUnit(ing, p) || null;
     const amountVal = ing && ing.amount != null ? String(ing.amount).replace(".", ",") : "";
+    // ADR-037: or-groep — alleen de hoofdregel heeft de of +-knop; alternatieven zijn ingesprongen
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    const isAlt = !!g && ((newRecipe.ingredients || []).findIndex((x) => typeof x === "object" && x && x.orGroup === g) !== idx);
     return (
-      <div key={idx} className="ingrow">
+      <div key={idx} className={"ingrow" + (isAlt ? " orindent" : "")}>
+        {isAlt && <span className="orlab">of</span>}
         <input
           className="qty"
           style={{ width: "2.4rem" }}
@@ -420,28 +417,14 @@ export function createSharedViews(ctx) {
             ))}
           </span>
         )}
-        {orOpen === key ? (
-          <input
-            className="border rounded-lg px-1 py-1.5 text-xs shrink-0"
-            style={{ width: "6rem" }}
-            value={orDrafts[key] || ""}
-            placeholder="of …"
-            title="Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere"
-            onChange={(e) => setOrDraft(key, e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") { e.preventDefault(); if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }
-              else if (e.key === "Escape") { setOrDraft(key, ""); setOrOpen(null); }
-            }}
-            onBlur={() => { if ((orDrafts[key] || "").trim()) setNewIngOr(idx, orDrafts[key]); setOrDraft(key, ""); setOrOpen(null); }}
-          />
-        ) : (
-          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title="Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)" onClick={() => setOrOpen(key)}>of +</button>
+        {!isAlt && (
+          <button type="button" className="text-[10px] text-stone-400 hover:text-stone-600 border border-stone-200 rounded px-1 shrink-0" title={t("Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)")} onClick={() => addNewOrRow(idx)}>of +</button>
         )}
         <button
           type="button"
           className="text-stone-300 hover:text-red-500 text-sm"
           title="Ingrediënt verwijderen"
-          onClick={() => setNewRecipe((nr) => ({ ...nr, ingredients: (nr.ingredients || []).filter((_, j) => j !== idx) }))}
+          onClick={() => setNewRecipe((nr) => ({ ...nr, ingredients: normalizeOrGroups((nr.ingredients || []).filter((_, j) => j !== idx)) }))}
         >
           ✕
         </button>
