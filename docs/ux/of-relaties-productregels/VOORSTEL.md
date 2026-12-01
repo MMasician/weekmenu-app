@@ -52,11 +52,33 @@ za 28 nov – vr 4 dec (vandaag = di 1 dec).
 - `04-boodschappen-beslist-versie-B.png` — **Na keuze** (voorkeur bij versie A of C): alleen het
   gekozen product (`500 g wortels`) staat in de lijst, zonder ❗.
 
+## Ronde 2 (na feedback: mocks opnieuw gerenderd mét leesbare tekst + extra varianten)
+- Alle PNG's opnieuw gerenderd met werkende tekst (fontconfig ontbrak in ronde 1 — tekst was
+  onzichtbaar; nu 2× retina, zoom in om te lezen).
+- Nieuw:
+  - `r2-01b-edit-groep-ingeklapt-met-hoeveelheden.png` — edit-modus, OF-groep **ingeklapt**,
+    samenvatting mét hoeveelheden op 1 regel: `OF 1 bloemkool · 5 maïskolven · 500 g wortels ▾`
+  - `r2-01c-edit-groep-ingeklapt-zonder-hoeveelheden.png` — ingeklapt zónder hoeveelheden:
+    `OF bloemkool · maïskolven · wortels ▾` (nog compacter, past altijd op 1 regel)
+  - `r2-02-recepten-readonly-versie-A-met-tekst.png` — readonly versie A met tekst
+  - `r2-03-weekmenu-keuze-versie-B-inline-met-tekst.png` — weekmenu versie B met tekst
+  - `r2-04a-boodschappen-onbeslist-versie-A-met-tekst.png` — boodschappen onbeslist (aparte
+    regels, elk met ❗) met tekst. De ❗ is een **amber rondje met uitroepteken** = "nog geen
+    keuze gemaakt in het weekmenu; alle opties staan in de lijst".
+  - `r2-04b-boodschappen-beslist-met-tekst.png` — boodschappen ná keuze: alleen `500 g wortels`,
+    zonder ❗.
+
+## Status per scherm (ronde 2)
+1. Edit-modus: **voorkeur B (groepblok)** — zie ook ingeklapt-varianten r2-01b (met
+   hoeveelheden) / r2-01c (zonder hoeveelheden). Nog te kiezen: welke ingeklapte samenvatting.
+2. Readonly recepten: **voorkeur A** (chips in 1 blok met "of") — zie r2-02 met tekst.
+3. Weekmenu keuze: **✅ akkoord versie B** (inline radio in het uitgeklapte gerecht) — r2-03.
+4. Boodschappenlijst: onbeslist = ❗ per optie — **nog te kiezen**: aparte regels (r2-04a,
+   versie A) of één regel (versie C uit ronde 1). Beslist = alleen gekozen product (r2-04b).
+
 ## Open vragen
-1. Edit-modus: indentatie (A) of omlijnd blok (B)?
-2. Readonly/weekmenu: chips-in-blok met "of" (A) of aparte regels in blok (B)?
-3. Keuze in weekmenu: via bottom sheet (A) of inline radio in het gerecht (B)?
-4. Boodschappenlijst onbeslist: aparte regels met ❗ (A) of één regel (C)?
+1. Edit-modus ingeklapt: samenvatting mét hoeveelheden (r2-01b) of zonder (r2-01c)?
+2. Boodschappenlijst onbeslist: aparte regels met ❗ (A) of één regel (C)?
 
 ## Na akkoord per scherm (zelfde PR, volgende ronde)
 - `docs/SPECS.md` + `docs/INTENT.md` bijwerken, nieuw ADR (opvolger van ADR-025: or-groep als
