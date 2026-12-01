@@ -76,9 +76,34 @@ za 28 nov – vr 4 dec (vandaag = di 1 dec).
 4. Boodschappenlijst: onbeslist = ❗ per optie — **nog te kiezen**: aparte regels (r2-04a,
    versie A) of één regel (versie C uit ronde 1). Beslist = alleen gekozen product (r2-04b).
 
+## Ronde 3 (na feedback ronde 2)
+- `r3-02a-recepten-readonly-OFtag-met-hoeveelheden-breedte-als-tekst.png` — readonly: OF-tag
+  **breedte = tekst** (niet schermvullend), mét hoeveelheden: `OF 1 bloemkool · 5 maïskolven · 500 g wortels`
+- `r3-02b-recepten-readonly-OFtag-zonder-hoeveelheden-breedte-als-tekst.png` — idem, zónder
+  hoeveelheden: `OF bloemkool · maïskolven · wortels`
+- `r3-03-weekmenu-keuze-versie-B-zonder-vierkantje.png` — weekmenu B zonder het vierkantje achter
+  de keuze (in ronde 2 was dat een ontbrekend ✓-glyph in de mock-font; de keuze is nu puur
+  gevulde radio + vetgedrukte regel)
+
+## Finale status per scherm (akkoord)
+1. **Recepten edit-modus: versie A (indentatie)** — `01-recepten-edit-versie-A-indentatie.png`
+   (met tekst). `of +` voegt een lege ingesprongen productregel toe. Inklikken/inklappen van de
+   groep is n.v.t. (r2-01b/r2-01c vervallen).
+2. **Recepten readonly: OF-tag met breedte = tekst** — r3-02a (met hoeveelheden) / r3-02b
+   (zonder). Akkoord o.v. breedte aanpassen aan tekst.
+3. **Weekmenu keuze: versie B (inline radio)** — r3-03, zonder vierkantje. ✅ akkoord.
+4. **Boodschappenlijst**: onbeslist = **versie C, 1 regel** (`1 bloemkool / 5 maïskolven /
+   500 g wortels ❗`); beslist = alleen het gekozen product (✅ akkoord, r2-04b / 04-versie-B).
+
 ## Open vragen
-1. Edit-modus ingeklapt: samenvatting mét hoeveelheden (r2-01b) of zonder (r2-01c)?
-2. Boodschappenlijst onbeslist: aparte regels met ❗ (A) of één regel (C)?
+- Geen. Alle 4 schermen akkoord → bij *) wordt geïmplementeerd.
+
+*) Implementatie (zelfde PR, volgende commit(s)): `docs/SPECS.md` + `docs/INTENT.md`, nieuw ADR
+(opvolger ADR-025: of-groep als aparte ingrediënt-rijen met groeps-id; keuze per datum in
+`menuByDate`; boodschappenlijst: onbeslist = alle opties in 1 regel met ❗, beslist = alleen de
+keuze), tests in `tools/test-*.cjs`, code in `src/` (recepten edit/readonly, weekmenu-keuze,
+boodschappenlijst), `npm run build` + `npm test` + `npm run verify`, en CACHE_VERSION (`sw.js`)
++ `?v=` (`index.html`) bump in dezelfde PR.
 
 ## Na akkoord per scherm (zelfde PR, volgende ronde)
 - `docs/SPECS.md` + `docs/INTENT.md` bijwerken, nieuw ADR (opvolger van ADR-025: or-groep als
