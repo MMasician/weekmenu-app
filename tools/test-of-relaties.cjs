@@ -49,10 +49,12 @@ function make(seed) {
   const findNode = (pred) => { let f = null; walk(render(), (n) => { if (!f && n && pred(n)) f = n; }); return f; };
   const findTab = (label) => findNode((n) => n.type === "button" && String(n.props["aria-label"] || n.props.title || "").indexOf(label) === 0);
   const btnByText = (txt) => findNode((n) => n.type === "button" && JSON.stringify(n.children || []).indexOf(txt) !== -1);
+  const btnByTitle = (txt) => findNode((n) => n.type === "button" && String(n.props.title || "").indexOf(txt) !== -1);
   const html = () => JSON.stringify(serialize(render()));
   const recipesState = () => { render(); return m.hooks.state.find((x) => Array.isArray(x) && x.length && x[0] && x[0].id && "ingredients" in x[0] && "cat" in x[0]); };
+  const nrState = () => { render(); return m.hooks.state.find((x) => x && typeof x === "object" && !Array.isArray(x) && "tagDraft" in x && Array.isArray(x.ingredients)); };
   const menuState = () => { render(); return m.hooks.state.find((x) => x && typeof x === "object" && !Array.isArray(x) && x[TODAY] && x[TODAY].id === "r-vis"); };
-  return { m, render, findAll, findNode, findTab, btnByText, html, recipesState, menuState };
+  return { m, render, findAll, findNode, findTab, btnByText, btnByTitle, html, recipesState, nrState, menuState };
 }
 
 const seedWith = (recipes, menuByDate) => ({
@@ -127,6 +129,85 @@ const seedWith = (recipes, menuByDate) => ({
   t.findTab("Boodschappen").props.onClick();
   h = t.html();
   check("ADR-037 boodschappen na wissen: weer alle opties met ❗", h.indexOf(" / ") !== -1 && h.indexOf("❗") !== -1);
+}
+
+// ---------- 4. Regressie: or-relatie blijft behouden bij invullen van naam/hoeveelheid ----------
+{
+  const onlyZalm = { ...RECIPE_VIS, ingredients: [RECIPE_VIS.ingredients[0]] };
+  const t = make(seedWith([onlyZalm]));
+  t.findTab("Recepten").props.onClick();
+  t.btnByTitle("Recept bewerken").props.onClick();
+  t.btnByTitle("Of-alternatief toevoegen als extra productregel").props.onClick();
+  let r = t.recipesState().find((x) => x.id === "r-vis");
+  check("ADR-037 bugfix setup: na of+ heeft de nieuwe regel dezelfde orGroup", r.ingredients.length === 2 && !!r.ingredients[1].orGroup && r.ingredients[0].orGroup === r.ingredients[1].orGroup);
+  // hoeveelheid eerst invullen (onChange -> setIngAmount, onBlur -> commitIngAmount) — dekt cur.amount != null
+  let qtyInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "#");
+  qtyInputs[qtyInputs.length - 1].props.onChange({ target: { value: "500" } });
+  qtyInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "#");
+  qtyInputs[qtyInputs.length - 1].props.onBlur();
+  // productnaam invullen (onChange -> draft, onBlur -> resolveIng) met amount al gezet
+  let nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onChange({ target: { value: "Wortels" } });
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onBlur();
+  r = t.recipesState().find((x) => x.id === "r-vis");
+  check("ADR-037 bugfix: na invullen productnaam (met amount) blijft orGroup behouden", r.ingredients[1].name === "Wortels" && r.ingredients[1].amount === 500 && r.ingredients[1].orGroup === r.ingredients[0].orGroup);
+  check("ADR-037 bugfix: rij blijft ingesprongen (orindent) in de UI", t.html().indexOf("orindent") !== -1);
+  // autocomplete-selectie (selectIngProduct) met amount al gezet behoudt orGroup ook
+  t.btnByTitle("Of-alternatief toevoegen als extra productregel").props.onClick();
+  qtyInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "#");
+  qtyInputs[qtyInputs.length - 1].props.onChange({ target: { value: "5" } });
+  t.findAll((n) => n.type === "input" && n.props.placeholder === "#")[qtyInputs.length - 1].props.onBlur();
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  const last = nameInputs[nameInputs.length - 1];
+  last.props.onChange({ target: { value: "Wort" } }); // >= 2 letters -> suggestielijst
+  const sugg = t.findAll((n) => n.props && String(n.props.className || "").indexOf("suggest-item") !== -1);
+  check("ADR-037 bugfix setup: suggestielijst verschijnt bij >= 2 letters", sugg.length > 0);
+  if (sugg.length) sugg[0].props.onMouseDown({ preventDefault() {} }); // selectIngProduct
+  r = t.recipesState().find((x) => x.id === "r-vis");
+  check("ADR-037 bugfix: na autocomplete-selectie blijft orGroup behouden op alle 3 regels", r.ingredients.length === 3 && r.ingredients.every((i) => i.orGroup === r.ingredients[0].orGroup));
+}
+
+// ---------- 5. Dekking: lege-naam paden (resolveIng/resolveNewIng) + Nieuw-recept-sheet ----------
+{
+  // edit-modus: naam van een or-alternatief wissen -> rij weg, orGroup bij overgebleven 1 lid gewist
+  const onlyZalm = { ...RECIPE_VIS, ingredients: [RECIPE_VIS.ingredients[0]] };
+  const t = make(seedWith([onlyZalm]));
+  t.findTab("Recepten").props.onClick();
+  t.btnByTitle("Recept bewerken").props.onClick();
+  t.btnByTitle("Of-alternatief toevoegen als extra productregel").props.onClick();
+  let nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onChange({ target: { value: "Wortels" } });
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onBlur();
+  let r = t.recipesState().find((x) => x.id === "r-vis");
+  check("setup: 2e regel 'Wortels' in orGroup", r.ingredients.length === 2 && r.ingredients[1].name === "Wortels" && r.ingredients[1].orGroup === r.ingredients[0].orGroup);
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onChange({ target: { value: "" } });
+  t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…")[nameInputs.length - 1].props.onBlur();
+  r = t.recipesState().find((x) => x.id === "r-vis");
+  check("lege naam wist de rij (orGroup-opschoning bij 1 lid gebeurt via ✕/load)", r.ingredients.length === 1);
+}
+{
+  // Nieuw-recept-sheet: resolveNewIng (naam + lege naam) en selectNewIngProduct (autocomplete)
+  const t = make(seedWith([RECIPE_VIS]));
+  t.findTab("Recepten").props.onClick();
+  t.btnByTitle("Recept toevoegen").props.onClick();
+  t.btnByText("Ingrediënt toevoegen").props.onClick();
+  let nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  check("Nieuw recept: 1 lege ingrediënt-rij na toevoegen", nameInputs.length === 1);
+  nameInputs[0].props.onChange({ target: { value: "Wortels" } });
+  t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…")[0].props.onBlur();
+  t.btnByText("Ingrediënt toevoegen").props.onClick();
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onChange({ target: { value: "Wort" } });
+  const sugg = t.findAll((n) => n.props && String(n.props.className || "").indexOf("suggest-item") !== -1);
+  if (sugg.length) sugg[0].props.onMouseDown({ preventDefault() {} });
+  t.btnByText("Ingrediënt toevoegen").props.onClick();
+  nameInputs = t.findAll((n) => n.type === "input" && n.props.placeholder === "Productnaam…");
+  nameInputs[nameInputs.length - 1].props.onBlur(); // lege naam -> resolveNewIng('') -> rij weg
+  const nr = t.nrState();
+  check("Nieuw recept: resolveNewIng + selectNewIngProduct + lege-naam gedekt", Array.isArray(nr.ingredients) && nr.ingredients.length === 2 && nr.ingredients.some((i) => i && i.name === "Wortels"));
 }
 
 console.log(fails ? `\n${fails} FAIL` : "\nALL PASS");
