@@ -13,7 +13,7 @@
 ## Voorgestelde oplossing bug
 
 - Bij **"Verwerk update"** worden niet alleen de verwerkte rijen afgehandeld, maar wordt ook het vinkje **gewist voor alle huidige voorraadtekorten** (`stock-*`-sleutels van `stockShort`) — "vergeet" dat een product al eens was afgevinkt.
-- Daarnaast wordt bij het **aanmaken van een tekort** (via −/+ op `have`, of via de edit-modus op `want`) het vinkje voor dat product direct gewist, zodat een (nieuw) tekort **nooit voorgevinkt** Verschijnt.
+- Daarnaast wordt bij het **aanmaken van een tekort** (via −/+ op `have`, of via de edit-modus op `want`) het vinkje voor dat product direct gewist, zodat een (nieuw) tekort **nooit voorgevinkt** verschijnt.
 
 ## Mocks (gerenderd in de eigen huisstijl, 390×844)
 
