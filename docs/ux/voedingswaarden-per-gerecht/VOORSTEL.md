@@ -47,7 +47,7 @@
 ## Verificatie-plan OFF/EAN (nadat de gebruiker de EAN's + hoeveelheden aanlevert)
 
 1. Per EAN de OFF-productgegevens ophalen (`/api/v2/product/{ean}.json`, nutriments per 100 g) — dit is precies wat de app zelf ook doet bij koppelen.
-2. Per ingrediënt van de Thaise viscurry grammen berekenen (amount × factor, dichtheid 1 g/ml voor el/tl/ml) en de som per gerechtVergelijk met de lokale cache.
+2. Per ingrediënt van de Thaise viscurry grammen berekenen (amount × factor, dichtheid 1 g/ml voor el/tl/ml) en de som per gerecht berekenen. Vergelijk met de lokale cache.
 3. Rapport: welke ingrediënten nutrition-waarden missen in de lokale opslag en of de berekende waarden overeenkomen.
 
 ## Na goedkeuring (implementatie, zelfde branch/PR)
