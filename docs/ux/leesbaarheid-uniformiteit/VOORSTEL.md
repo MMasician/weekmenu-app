@@ -41,3 +41,21 @@ Mocks zijn gerenderd in de eigen huisstijl van de app (390×844, eigen `styles.c
 2. **Recepten**: alleen knoppen kaal (**B**) of ook de kaart om de tekst weg (**C**)?
 3. **Voorraad**: alleen "op lijst" weg (**B**) of ook de locatie-kaart weg (**C**)?
 4. **Instellingen**: **B** (ℹ️ kaal) — bevestiging?
+
+## Ronde 2 (feedback eigenaar) — r2-* mocks in dezelfde map; ronde-1 mocks blijven ter referentie
+
+### Vastgelegd uit de feedback
+- **Weekmenu**: versie **C** (statusicoon bij de dagnaam) ziet er beter uit dan B. Verder: tekstvak verder naar links, bij "vandaag" de datum weg (staat al bovenaan), dagletters als 1 hoofdletter + 1 kleine letter (**Za** ipv ZA). Versie D (kaderloos invoerveld) oogt rustig — **randvoorwaarde: er moet wel in getypt kunnen worden** (blijft een echt `<input>`, alleen zonder zichtbare rand).
+- **Recepten**: knoppen zonder omlijning = goed (vB). De kaart blijft; het **grijze kader ín de kaart** (de standaard `buttonface`-achtergrond van de regel-kopknop, `rgb(239,239,239)` + outset-rand — geverifieerd via computed style) moet weg.
+- **Voorraad**: "op lijst" weg (vB) + idem: het grijze kader om de locatienaam in de kaart weg; kaart zelf blijft.
+- **Instellingen**: versie **B (ℹ️ kaal) VOLLEDIG AKKOORD** ✅.
+
+### r2-mocks
+- `r2-01-weekmenu-vE-dagkolom-3rem.png` — **vE**: Za/Zo/Ma… (hoofdletter+kleine), ✅/❗ klein naast dagnaam met ruimte, bij vandaag alleen "vandaag" (datum weg), geen thumbnail ingeklapt, kaderloos invoerveld (nog steeds typbaar), dagkolom 3rem → invoerveld start ~46px eerder (x=84 vs x=176 in vA).
+- `r2-02-weekmenu-vF-dagkolom-2-5rem.png` — **vF**: idem, dagkolom 2,5rem → invoerveld start x=76 (nog ~8px extra).
+- `r2-03-recepten-vB2-zonder-grijs-kader.png` — kaart blijft, regel-kopknop zonder grijs kader (transparent), ✏️/📅 kaal.
+- `r2-04-voorraad-vB2-zonder-op-lijst-zonder-grijs-kader.png` — "op lijst" weg, locatie-kaart blijft, locatienaam zonder grijs kader, −/+ knoppen onveranderd op hun vaste plaats.
+
+### Nog open (keuze ronde 2)
+1. **Weekmenu**: dagkolom **3rem (vE)** of **2,5rem (vF)**?
+2. Bevestiging dat r2-03 (recepten) en r2-04 (voorraad) zo goed zijn — dan implementeren we weekmenu vE/vF + recepten r2 + voorraad r2 + instellingen vB (al akkoord) in deze PR.
