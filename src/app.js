@@ -1222,10 +1222,16 @@ function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, have: Math.max(0, x.have + d) } : x)));
+    const x = stock[i];
+    const have = x ? Math.max(0, x.have + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
+    if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, want: Math.max(0, x.want + d) } : x)));
+    const x = stock[i];
+    const want = x ? Math.max(0, x.want + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
+    if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function addCat() {
     const c = newCat.trim().toLowerCase();
@@ -1994,6 +2000,7 @@ function useAppStore() {
         }
       });
     });
+    stockShort.forEach((s) => { checkedUpdates["stock-" + s.name] = false; }); // ADR-039: bij "Verwerk update" ook oude vinkjes van huidige tekorten vergeten
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }
@@ -5781,12 +5788,12 @@ const { t } = __imp3;
 
 function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     /*#__PURE__*/React.createElement("div", null, TitleBar({ title: t("Voorraad"), icons: [
         /*#__PURE__*/React.createElement("span", { "key": "info", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${stockInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de voorraad?"), "onClick": () => setStockInfoOpen((v) => !v) }, "ℹ️"), stockInfoOpen && (
-            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de voorraad?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.")), /*#__PURE__*/React.createElement("li", null, __t("Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).")), /*#__PURE__*/React.createElement("li", null, __t("Per product stel je de huidige voorraad in met −/+; de gewenste voorraad staat grijs erachter (“gewenst n”). Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan.")), /*#__PURE__*/React.createElement("li", null, __t("Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.")), /*#__PURE__*/React.createElement("li", null, __t("De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel betekent: daar wordt het bij voorkeur gehaald; prijsvergelijking heeft dan geen zin."))))
+            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de voorraad?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.")), /*#__PURE__*/React.createElement("li", null, __t("Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).")), /*#__PURE__*/React.createElement("li", null, __t("Per product stel je de huidige voorraad in met −/+. Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan (edit-modus).")), /*#__PURE__*/React.createElement("li", null, __t("Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.")), /*#__PURE__*/React.createElement("li", null, __t("De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel (zichtbaar op de boodschappenlijst en in de product-kaart) betekent: daar wordt het bij voorkeur gehaald."))))
           )),
       ] }), stockLocations.map((loc) => {
         const items = productsOf(loc.id);
@@ -5797,18 +5804,17 @@ function createStockTab(ctx) {
               /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100" }, items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
-                    const mkt = (sp && sp.market) || s.market;
                     const pimg = prodImgOf(s.pid); // ADR-035: foto van het voorkeurproduct bij de naam
                     return (
                       /*#__PURE__*/React.createElement("div", { "key": s.i }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm flex items-center gap-1.5" }, pimg && /*#__PURE__*/React.createElement("img", { "src": pimg, "alt": "", "className": "w-6 h-6 rounded-md object-cover shrink-0" }), s.pid ? (
                             /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("stock-" + s.i, s.pid) }, sp ? sp.name : s.name)
                           ) : (
                             s.name
-                          )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "text-orange-600" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing ? (
+                          )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "tekort" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing && (
                           /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Gewenste voorraad aanpassen") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": "w-6 text-center text-sm font-medium text-stone-700" }, s.want), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, 1) }, "+"))
-                        ) : (
-                          /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 whitespace-nowrap" }, `gewenst ${s.want}`)
-                        ), mkt && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(mkt)), /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")), renderProductCard("stock-" + s.i))
+                        ), editing && (
+                          /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")
+                        )), renderProductCard("stock-" + s.i))
                     );
                   }), items.length === 0 && (
                     /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Nog geen producten in deze locatie."))

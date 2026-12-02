@@ -1,6 +1,6 @@
 # UX-voorstel: voorraad-tab read-only/edit uitgekleed + tekort-markering + bugfix voorgevinkt tekort
 
-**Status: ronde 1 — wachten op keuze per scherm.** Na goedkeuring per scherm worden de implicaties verwerkt in `docs/SPECS.md`, een nieuw ADR, `tools/test-*.cjs` en `src/` (+ build, `npm run verify`, CACHE_VERSION/`?v=` bump).
+**Status: ronde 1 goedgekeurd** — scherm 1: **versie B** (sterk roze); scherm 2: **versie A** (inline); bugfix akkoord. Verwerkt in ADR-039, `docs/SPECS.md`, `tools/test-voorraad-locaties.cjs` + `tools/test-boodschappen-lijst.cjs` (sectie 11–12), `src/ui/stockTab.jsx` + `src/state/store.js` (+ build/`src/app.js`, `npm test` groen, CACHE_VERSION v43 + `?v=43`).
 
 ## Aanleiding (wensen)
 
@@ -27,8 +27,8 @@ Per scherm 2 versies:
 - `03-edit-versie-A-inline.png` — rij = productnaam + −/+ stapper (have) + −/+ stapper (want) + ✕; **geen** supermarkt-chip. Tekort-getal roze zoals versie A.
 - `04-edit-versie-B-gegroepeerd.png` — idem, maar de twee steppers gegroepeerd met mini-labels **"nu"** en **"gewenst"**; tekort-getal roze zoals versie B.
 
-## Open vragen
+## Goedgekeurde keuzes (ronde 1)
 
-1. Scherm 1: versie A (zacht roze) of versie B (sterk roze)?
-2. Scherm 2: versie A (inline, zoals nu) of versie B (gegroepeerd met labels)?
-3. Akkoord op de bugfix zoals hierboven beschreven?
+1. Scherm 1 (read-only): **versie B** — tekort-getal met sterke roze achtergrond (`#fbcfe8`, donkerroze vetgedrukte tekst).
+2. Scherm 2 (edit-modus): **versie A** — inline steppers (zoals bestaand), zonder supermarkt-tag.
+3. Bugfix: akkoord — vinkje wissen bij aanmaken van een tekort én bij "Verwerk update" voor alle huidige tekorten.

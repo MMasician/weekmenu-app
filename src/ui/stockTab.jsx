@@ -8,7 +8,7 @@ import { t } from "../i18n/index.js";
 
 export function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     <div>
@@ -27,9 +27,9 @@ export function createStockTab(ctx) {
               <ul>
                 <li>Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.</li>
                 <li>Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).</li>
-                <li>Per product stel je de huidige voorraad in met −/+; de gewenste voorraad staat grijs erachter (“gewenst n”). Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan.</li>
+                <li>Per product stel je de huidige voorraad in met −/+. Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan (edit-modus).</li>
                 <li>Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.</li>
-                <li>De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel betekent: daar wordt het bij voorkeur gehaald; prijsvergelijking heeft dan geen zin.</li>
+                <li>De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel (zichtbaar op de boodschappenlijst en in de product-kaart) betekent: daar wordt het bij voorkeur gehaald.</li>
               </ul>
             </div>
           )}
@@ -74,7 +74,6 @@ export function createStockTab(ctx) {
                   {items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
-                    const mkt = (sp && sp.market) || s.market;
                     const pimg = prodImgOf(s.pid); // ADR-035: foto van het voorkeurproduct bij de naam
                     return (
                       <div key={s.i}>
@@ -89,20 +88,19 @@ export function createStockTab(ctx) {
                         </span>
                         <span className="flex items-center gap-1" title="Huidige voorraad">
                           <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpHave(s.i, -1)}>−</button>
-                          <span className={`w-6 text-center text-sm font-medium ${tekort ? "text-orange-600" : "text-stone-700"}`}>{s.have}</span>
+                          <span className={`w-6 text-center text-sm font-medium ${tekort ? "tekort" : "text-stone-700"}`}>{s.have}</span>
                           <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpHave(s.i, 1)}>+</button>
                         </span>
-                        {editing ? (
+                        {editing && (
                           <span className="flex items-center gap-1" title="Gewenste voorraad aanpassen">
                             <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpWant(s.i, -1)}>−</button>
                             <span className="w-6 text-center text-sm font-medium text-stone-700">{s.want}</span>
                             <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpWant(s.i, 1)}>+</button>
                           </span>
-                        ) : (
-                          <span className="text-xs text-stone-400 whitespace-nowrap">{`gewenst ${s.want}`}</span>
                         )}
-                        {mkt && <span className="chip mkt" title="Winkelvoorkeur">{marketChip(mkt)}</span>}
-                                                <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>
+                        {editing && (
+                          <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>
+                        )}
                       </div>
                       {renderProductCard("stock-" + s.i)}
                       </div>

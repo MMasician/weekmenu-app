@@ -394,5 +394,69 @@ const baseSeed = () => ({
   check("#35: pack genormaliseerd bij laden (p-peper.pack === null)", t.m.hooks.state.find((x) => Array.isArray(x) && x.length && x[0] && "unit" in x[0]).find((p2) => p2.id === "p-peper").pack === null);
 }
 
+// ---------- 11. ADR-039: een (nieuw) voorraadtekort verschijnt NOOIT voorgevinkt ----------
+{
+  // stale vinkje: Kaas stond 2 dagen geleden afgevinkt op de lijst; het tekort verdween
+  // daarna (have handmatig hersteld) zonder "Verwerk update" -> checked["stock-Kaas"] bleef staan
+  const seed = {
+    settings: { householdSize: 4, weekStartDay: 0, markets: [{ key: "ah", label: "Albert Heijn", defaultShop: true }] },
+    stock: [{ name: "Kaas", loc: "loc-koel", cat: "zuivel", market: null, want: 2, have: 2 }],
+    extraItems: [{ name: "Kauwgom", cat: "lekkers" }],
+    checked: { "stock-Kaas": true },
+    done: {},
+  };
+  const t = make(seed);
+  // tekort aanmaken via de −knop in de voorraad-tab (Koelkast uitklappen)
+  t.findTab("Voorraad").props.onClick();
+  let koelCard = null;
+  t.walk(t.render(), (n) => {
+    if (!koelCard && n && n.type === "div" && String(n.props.className || "").indexOf("bg-white rounded-xl") !== -1 && JSON.stringify(serialize(n)).indexOf("Koelkast") !== -1) koelCard = n;
+  });
+  let uitklap = null;
+  t.walk(koelCard, (n) => { if (!uitklap && n && n.type === "button" && String(n.props.title || "") === "Uitklappen") uitklap = n; });
+  uitklap.props.onClick();
+  let kaasRow = null;
+  t.walk(t.render(), (n) => {
+    if (!kaasRow && n && n.type === "div" && String(n.props.className || "").indexOf("px-3 py-2") !== -1 && JSON.stringify(serialize(n)).indexOf("Kaas") !== -1) kaasRow = n;
+  });
+  let minus = null;
+  t.walk(kaasRow, (n) => { if (!minus && n && n.type === "button" && n.children && n.children[0] === "\u2212") minus = n; });
+  minus.props.onClick(); // have 2 -> 1: tekort
+  const stockSt = t.m.hooks.state.find((x) => Array.isArray(x) && x.length && x[0] && "have" in x[0]);
+  check("ADR-039: tekort aangemaakt via − (Kaas have 2 -> 1)", stockSt.find((s) => s.name === "Kaas").have === 1);
+  t.findTab("Boodschappen").props.onClick();
+  const row = t.rowWithLabel("1 Kaas"); // tekort-rij label = "<n> <naam>"
+  let box = null;
+  t.walk(row, (n) => { if (!box && n && n.type === "input" && n.props.type === "checkbox") box = n; });
+  check("ADR-039: nieuw tekort op de boodschappenlijst is NIET voorgevinkt (stale vinkje gewist bij aanmaken tekort)", !!box && box.props.checked === false);
+}
+
+// ---------- 12. ADR-039: "Verwerk update" vergeet ook oude vinkjes van tekorten (ook als de rij verborgen is) ----------
+{
+  const seed = {
+    settings: {
+      householdSize: 4,
+      weekStartDay: 0,
+      markets: [
+        { key: "ah", label: "Albert Heijn", defaultShop: true },
+        { key: "jumbo", label: "Jumbo", defaultShop: false },
+      ],
+    },
+    // tekort met winkelvoorkeur jumbo -> rij verborgen bij alleen-ah, dus NIET verwerkt; vinkje moet tóch gewist
+    stock: [{ name: "Melk", loc: "loc-koel", cat: "zuivel", market: "jumbo", want: 2, have: 1 }],
+    extraItems: [{ name: "Kauwgom", cat: "lekkers" }],
+    checked: { "stock-Melk": true },
+    done: {},
+  };
+  const t = make(seed);
+  t.findTab("Boodschappen").props.onClick();
+  let h = t.html();
+  check("ADR-039 setup: tekort-rij Melk verborgen door winkelkeuze (alleen ah)", h.indexOf("Melk") === -1 && h.indexOf("Kauwgom") !== -1);
+  t.checkboxes()[0].props.onChange({ target: { checked: true } }); // enige zichtbare rij = Kauwgom
+  t.btnByText("Verwerk update").props.onClick();
+  const checkedState = t.m.hooks.state.filter((x) => x && !Array.isArray(x) && typeof x === "object" && "stock-Melk" in x);
+  check("ADR-039: na Verwerk update is het oude vinkje van het (verborgen) tekort gewist", checkedState.some((x) => x["stock-Melk"] === false));
+}
+
 console.log(fails === 0 ? "ALLE TESTS GESLAAGD" : fails + " TEST(S) GEFAALD");
 process.exit(fails === 0 ? 0 : 1);
