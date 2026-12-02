@@ -161,6 +161,14 @@ Zie INTENT.md voor doel en principes; ADR-009 t/m ADR-011 voor configuratie, pri
 - **Boodschappenlijst**: or-groep met keuze → alleen de gekozen rij; zonder keuze → één regel `<datum>-<receptId>-or-<orGroup>` met alle opties `" / "`-gescheiden + amber ❗ (`orWarn`, title "Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst"). `mealStatus`/`Verwerk update` ongewijzigd op rij-sleutels.
 - Tests: `tools/test-of-relaties.cjs`. Cache: `CACHE_VERSION` → `weekmenu-app-v40` in `sw.js`, `?v=40` in `index.html`.
 
+## Voedingswaarden per gerecht + eenheid-fallback + verpakkingseenheid (ADR-039 — PR #109, mocks `docs/ux/voedingswaarden-per-gerecht/`)
+- **Berekening** (`src/domain/nutrition.js`, puur): per ingrediënt grammen = `amount × UNIT_FACTOR[unit]` (volume-eenheden el/tl/ml/cl/l met dichtheid 1 g/ml) × `product.nutrition.per100 / 100` (OFF-cache, ADR-024). Alleen producten met `nutrition` tellen mee; bij or-groepen (ADR-037) telt alleen de hoofdregel. Output: `perDish`, `perPortion` (= / `settings.householdSize`), `per100` (per 100 g van het bekende gewicht) + tellers `knownCount/totalCount`, `knownGrams/totalGrams`.
+- **Recepten-tab readonly (uitgeklapt), onder de Bereiding**: blok "Voedingswaarden" met segmented **per gerecht / per portie / per 100 g** (vluchtige state `nutriView`, default "per portie") + 5 rijen (Energie kcal, Vet, Koolhydraten, Eiwitten, Zout g). Footer: alleen `"{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)"`. Blok alleen zichtbaar als minstens 1 ingrediënt OFF-waarden heeft.
+- **Eenheid-fallback**: lege ingrediënt-eenheid erft de product-standaard **alleen voor volume-eenheden** (ml/cl/l/el/tl) — readonly chip "3 el Rode curry" i.p.v. "3 Rode curry's". Massa/verpakkings-standaarden (g/pot/stuks) worden niet overgenomen ("1 ui" blijft "1 Ui").
+- **Boodschappenlijst**: converteerbare eenheid wordt in basiseenheid gesommeerd (3 el = 45 g); alleen lege/niet-converteerbare eenheden tellen als aantal verpakkingen. Bij `pack` → hele verpakkingen (ceil) in de **verpakkingseenheid** (`packLabel`, nieuw productveld; fallback `unit` voor oude data), met de inhoud als `.datechip`-tag rechts in de regel (naast de datum-tags). Min. 100 g/ml en nooit el/tl op de lijst (#35) onveranderd.
+- **Product-kaart**: velden "Standaard eenheid in recepten" (`unit`) + "Verpakkingseenheid (winkel)" (`packLabel`) + "Inhoud per verpakking" (`pack.amount`/`pack.unit`).
+- Tests: `tools/test-voedingswaarden-per-gerecht.cjs`. Cache: `CACHE_VERSION` → `weekmenu-app-v43` in `sw.js`, `?v=43` in `index.html`.
+
 ## Timetags per product (issue #58, ADR-015)
 - Logica in `src/timetags.js` (`globalThis.Timetags`; in tests via `require`); UI additief in `src/App.jsx`.
 - Per product optioneel `timetag: { days: 1..365 } | null` (max 1). Opslag per huishouden in de productcatalogus (zelfde localStorage als tagRules, ADR-009/010). Backwards compatible: ontbrekend/corrupt veld = geen restrictie.

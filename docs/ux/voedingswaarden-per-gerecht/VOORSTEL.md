@@ -1,6 +1,8 @@
 # UX-voorstel: voedingswaarden per gerecht + fix eenheid-weergave (issue-ronde november 2026)
 
-**Status: VOORSTEL — wacht op keuze per scherm van de opdrachtgever.**
+**Status: goedgekeurd per scherm (ronde 1 t/m 3) — geïmplementeerd in PR #109 (ADR-039).**
+
+Akkoorden: scherm 1 = B2 zoals `r3-01` (segmented zonder eters-aantal, footer alleen de teller incl. gewicht-dekking); scherm 2 = A (alleen volume-fallback, geen conversietekst); scherm 3 = r2-05 zoals `r3-02` (alle tags rechts, < 100 g niet vermeld); scherm 4 = r2-06 (twee aparte velden, zonder notitie).
 
 ## Aanleiding (wens van de gebruiker)
 
@@ -91,3 +93,18 @@ Gevraagd per EAN bij `world.openfoodfacts.org` (`/api/v2/product/{ean}.json`, nu
 - per 100 g: **112 kcal · 3 g · 17 g · 3 g · 0,3 g**
 
 Ter indicatie (zalm/tomaatjes met generieke waarden, géén OFF): per gerecht ≈ 2.461 kcal, per portie ≈ 492 kcal.
+
+### Update ronde 3: gecorrigeerde zalm-EAN
+EAN **2340577506030** = AH Zalmfilet op huid: 220 kcal/100 g · vet 16 · koolh. 0 · eiwit 19 · zout 0,2 (portie 100 g). Nu **6 van 7** producten bekend (alleen Rivolo-tomaatjes 400 g nog zonder OFF-waarden).
+
+Herberekend (bekende 1.700 van 2.100 g = 81 % van het gewicht):
+- per gerecht: **2.449 kcal · vet 116,2 g · koolhydraten 205 g · eiwitten 130,8 g · zout 5 g**
+- per portie (5): **490 kcal · 23,2 g · 41 g · 26,2 g · 1 g**
+- per 100 g: **144 kcal · 6,8 g · 12,1 g · 7,7 g · 0,3 g**
+
+## Ronde 3 (feedback opdrachtgever —alle 4 schermen nu akkoord)
+
+- **Scherm 1 = B2 met twee wijzigingen** (`r3-01-voedingswaarden-B2-definitief.png`): segmented-label "per portie" zonder (5); de begeleidende tekst vervalt, footer is alleen de compacte teller **"6 van 7 producten · 1.700 van 2.100 g bekend (OFF)"** — de gewicht-dekking (zalm+tomaatjes ≈ de helft van het gerecht) is zo als getal zichtbaar zonder extra tekst; desgewenst kan het gewicht-deel eraf.
+- **Scherm 2 = versie A** (akkoord ronde 2).
+- **Scherm 3 = r2-05** (tags rechts uitgelijnd), met fix: in r2-05 stond de tag bij wokgroente per ongeluk inline — in `r3-02-boodschappen-r2-05-alle-tags-rechts.png` zijn ALLE tags rechts (mock-inconsistentie, geen app-reden).
+- **Scherm 4 = r2-06** (versie A zonder notitie; akkoord).

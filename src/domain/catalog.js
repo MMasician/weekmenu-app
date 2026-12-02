@@ -80,7 +80,9 @@ export function normalizePack(pack) {
 }
 // #35: weergave op de boodschappenlijst in winkel-eenheid. Som in basiseenheid (g/ml, dichtheid 1 g/ml);
 // als het product een pack heeft -> hele verpakkingen (ceil, alleen hele verpakkingen haalbaar) in de
-// product-eenheid (bijv. "1 pot Kwark"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
+// verpakkingseenheid (packLabel, bijv. "pot"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
+// ADR-039: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
+// alleen een lege of niet-converteerbare eenheid (pot/blik/stuks) telt als aantal verpakkingen.
 export function shopDisplayAmount(amount, unit, product) {
   if (amount == null || !Number.isFinite(Number(amount))) return { amount: null, unit: unit || null };
   const a = Number(amount);
@@ -88,13 +90,9 @@ export function shopDisplayAmount(amount, unit, product) {
   if (pack && UNIT_FACTOR[pack.unit] != null) {
     const packBase = Number(pack.amount) * UNIT_FACTOR[pack.unit];
     if (packBase > 0) {
-      let base = null;
-      if (unit && UNIT_FACTOR[unit] != null) base = a * UNIT_FACTOR[unit];
-      else if (!unit || unit === (product.unit || null)) base = a * packBase; // aantal verpakkingen
-      if (base != null) {
-        const n = Math.max(1, Math.ceil(roundAmt(base) / packBase - 1e-9));
-        return { amount: n, unit: product.unit || null };
-      }
+      const base = unit && UNIT_FACTOR[unit] != null ? a * UNIT_FACTOR[unit] : a * packBase;
+      const n = Math.max(1, Math.ceil(roundAmt(base) / packBase - 1e-9));
+      return { amount: n, unit: product.packLabel || product.unit || null, viaPack: true };
     }
   }
   if (unit && UNIT_FACTOR[unit] != null) {
@@ -166,6 +164,7 @@ export function normalizeProducts(arr) {
       unit: UNITS.includes(p.unit) ? p.unit : (typeof p.unit === "string" && p.unit.trim() ? p.unit.trim().slice(0, 8) : null),
       tags: Array.isArray(p.tags) ? [...new Set(p.tags.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean))] : [], // #37
       pack: normalizePack(p.pack), // #35: inhoud per verpakking (bijv. { amount: 500, unit: "g" } = 1 pot)
+      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-039: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
       ...(normalizeEan(p.ean) ? { ean: normalizeEan(p.ean) } : {}), // #48: EAN-barcode (OFF `code`)
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
@@ -227,10 +226,15 @@ export const pidOfName = (catalog, name) => {
   const p = catalog.find((x) => productKey(x.name) === productKey(name));
   return p ? p.id : null;
 };
-// Eenheid van een ingrediënt: eigen unit wint; alleen bij ontbrekende key de product-standaard.
+// Eenheid van een ingrediënt: eigen unit wint; bij lege/ontbrekende unit de product-standaard, maar alléén
+// voor volume-eenheden (ml/cl/l/el/tl — ADR-039: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
+// telt de boodschappenlijst in gram, niet in pakken). Massa/verpakking-standaarden (g/pot/stuks, vaak
+// impliciet uit "200 g ui"-achtige invoer) worden niet overgenomen — "1 ui" blijft "1 Ui".
 export function ingUnit(ing, p) {
   if (!ing || typeof ing !== "object") return "";
-  return ("unit" in ing ? ing.unit : p && p.unit) || "";
+  if (ing.unit) return ing.unit;
+  const pu = p && p.unit;
+  return pu && UNIT_GROUP.ml.includes(pu) ? pu : "";
 }
 // Weergavetekst van een ingrediënt: "5 paprika's", "1 blik kokosmelk", "200 g sperziebonen", "kokosmelk".
 export function ingLabel(ing, prodById) {
