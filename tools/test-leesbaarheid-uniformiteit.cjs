@@ -124,7 +124,7 @@ const baseSeed = () => ({
   t.render();
   check("voorraad: productregel zichtbaar (Melk)", t.html().indexOf("Melk") !== -1);
   check("voorraad: geen 'op lijst'-tag bij tekort (Melk 0/2)", t.html().indexOf("op lijst") === -1);
-  check("voorraad: tekort getal wel oranje (text-orange-600)", t.html().indexOf("text-orange-600") !== -1);
+  check("voorraad: tekort getal met roze .tekort-klasse (ADR-039)", t.html().indexOf("font-medium tekort") !== -1 && t.html().indexOf("text-orange-600") === -1);
   const locCard = t.findOne((n) => n.type === "div" && n.props.className === "bg-white rounded-xl shadow-sm mb-3 overflow-hidden");
   check("voorraad: locatie-kaart blijft", !!locCard);
   const locHead = t.findOne((n) => n.type === "button" && String(n.props.className || "").indexOf("rowhead") === 0 && JSON.stringify(n.children || []).indexOf("Voorraadkast") !== -1);

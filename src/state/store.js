@@ -1154,10 +1154,14 @@ export function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, have: Math.max(0, x.have + d) } : x)));
+    const x = stock[i], have = x ? Math.max(0, x.have + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
+    if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, want: Math.max(0, x.want + d) } : x)));
+    const x = stock[i], want = x ? Math.max(0, x.want + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
+    if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function addCat() {
     const c = newCat.trim().toLowerCase();
@@ -1926,6 +1930,7 @@ export function useAppStore() {
         }
       });
     });
+    stockShort.forEach((s) => { checkedUpdates["stock-" + s.name] = false; }); // ADR-039: bij "Verwerk update" ook oude vinkjes van huidige tekorten vergeten
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }
