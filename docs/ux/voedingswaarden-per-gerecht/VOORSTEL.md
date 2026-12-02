@@ -57,3 +57,37 @@
 ## Open vragen voor de opdrachtgever
 
 Zie de genummerde vragen in de PR-beschrijving / het bericht bij deze PR: per scherm welke versie (A/B/C) + eventuele aanpassingen.
+
+## Ronde 2 (feedback opdrachtgever, verwerkt in deze PR)
+
+**Akkoorden:**
+- **Scherm 2 (readonly eenheid): versie A** — de extra conversietekst van B ("3 el ≈ 45 g") is niet nodig; A (fallback naar product-standaardeenheid) is voldoende.
+- **Scherm 4 (product-kaart): versie A, zonder de grijze notitie-regel** onderaan (`r2-06-productkaart-A-zonder-notitie.png`); de labels boven pulldowns/invoervelden blijven.
+- **Scherm 3 (boodschappenlijst):** smalste variant (B-basis) heeft de voorkeur (zoveel mogelijk producten in beeld); hoeveelheden **< 100 g worden nowhere** vermeld; de datum-tag bij groente/zuivel (`.datechip`) wordt ook gebruikt voor de **inhoud van de verpakkingseenheid** (pot/blik). Twee r2-varianten: tag inline achter de naam (`r2-04`) vs. tag rechts uitgelijnd (`r2-05`).
+- **Scherm 1 (voedingswaarden):** op basis van **versie B** (tabel), drie r2-varianten voor de gerecht/portie/100 g-vraag:
+  - `r2-01-voedingswaarden-B1-twee-kolommen.png` — **B1**: per gerecht én per portie (5) naast elkaar in één tabel.
+  - `r2-02-voedingswaarden-B2-segmented-per100g.png` — **B2**: segmented met 3 opties (per gerecht / per portie (5) / **per 100 g**); per 100 g is de randvoorwaarde voor de toekomstige "wat heb ik zelf gegeten"-tab (zelf wegen per gerecht).
+  - `r2-03-voedingswaarden-B3-portie-plus-100g.png` — **B3**: tabel standaard per portie (5 personen), met per-100 g-waarden in de footer.
+
+### OFF-verificatie Thaise viscurry (EAN's aangeleverd door opdrachtgever)
+
+Gevraagd per EAN bij `world.openfoodfacts.org` (`/api/v2/product/{ean}.json`, nutriments per 100 g):
+
+| Ingrediënt | Hoeveelheid | EAN | OFF-product | kcal/100 g | vet | koolh. | eiwit | zout |
+|---|---|---|---|---|---|---|---|---|
+| Zalm | 500 g | 234077506030 | **niet gevonden in OFF** | – | – | – | – | – |
+| Rode curry | 3 el ≈ 45 g | 8717662260827 | KOH THAI Red Curry Paste | 88 | 1,1 | 21 | 3 | 5 |
+| Kokosmelk | 100 ml ≈ 100 g | 8719587106884 | AH Biologisch Kokosmelk Light (portie 50 ml) | 60 | 6 | 0,8 | 0,6 | 0 |
+| Rivolo tomaatjes | 400 g | 20988067 (EAN-8) | Witkamp Rivolo cherrytomaatjes — **wel gevonden, geen nutriments in OFF** | – | – | – | – | – |
+| Rijst | 180 g | 8718781602390 | Lassie Haverrijst (portie 30 g) | 355 | 5,6 | 59,9 | 11,7 | 0,05 |
+| Wokgroente met peulen | 800 g | 8718265338920 | AH Wok japans (portie 400 g) | 29 | 0,2 | 4,3 | 1,5 | 0,03 |
+| Kroepoek | 75 g | 7311312010971 | Conimex Bali Kroepoek (portie 25 g) | 505 | 24 | 70 | 1,1 | 1,87 |
+
+**Conclusie:** 5 van 7 producten hebben OFF-waarden per 100 g. Zalm (EAN 234077506030) staat niet in OFF en Rivolo-tomaatjes (EAN-8, restricted circulation) hebben geen nutriments — daarvoor is handmatige invoer of een variant-keuze nodig. De app toont daarom "5 van 7 producten bekend (OFF)".
+
+**Berekend (alleen OFF-bekende ingrediënten, el/ml met dichtheid 1 g/ml), totaal 2.100 g:**
+- per gerecht: **1.349 kcal · vet 36,2 g · koolhydraten 205 g · eiwitten 35,8 g · zout 4 g**
+- per portie (5 personen): **270 kcal · 7,2 g · 41 g · 7,2 g · 0,8 g**
+- per 100 g: **112 kcal · 3 g · 17 g · 3 g · 0,3 g**
+
+Ter indicatie (zalm/tomaatjes met generieke waarden, géén OFF): per gerecht ≈ 2.461 kcal, per portie ≈ 492 kcal.
