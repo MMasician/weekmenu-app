@@ -46,7 +46,7 @@ export function createStockTab(ctx) {
               <button className="text-stone-400 text-xs w-4 shrink-0" title={open ? "Inklappen" : "Uitklappen"} onClick={() => toggleLoc(loc.id)}>
                 {open ? "▾" : "▸"}
               </button>
-              <button className="flex-1 text-left min-w-0 font-medium text-sm truncate" onClick={() => toggleLoc(loc.id)}>
+              <button className="rowhead flex-1 text-left min-w-0 font-medium text-sm truncate" onClick={() => toggleLoc(loc.id)}>
                 {loc.name}
               </button>
               <span className="text-xs text-stone-400 shrink-0" title={items.length === 1 ? t("{n} product", { n: items.length }) : t("{n} producten", { n: items.length })}>
@@ -102,8 +102,7 @@ export function createStockTab(ctx) {
                           <span className="text-xs text-stone-400 whitespace-nowrap">{`gewenst ${s.want}`}</span>
                         )}
                         {mkt && <span className="chip mkt" title="Winkelvoorkeur">{marketChip(mkt)}</span>}
-                        {tekort && <span className="text-[10px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full whitespace-nowrap">op lijst</span>}
-                        <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>
+                                                <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>
                       </div>
                       {renderProductCard("stock-" + s.i)}
                       </div>

@@ -48,8 +48,8 @@ export function createMenuTab(ctx) {
           const ttMarks = dayTimetagMarks(key); // #58
           return (
             <div key={key} className={`rounded-xl shadow-sm p-3 ${isToday ? "bg-emerald-100" : "bg-white"}`}>
-              <div className="flex items-center gap-3">
-                {entry && entry.id && (
+              <div className="flex items-center gap-2">
+                {openDay === key && entry && entry.id && (
                   dishImgs[entry.id] ? (
                     <img src={dishImgs[entry.id]} alt={r ? r.name : ""} style={{ width: "2.75rem", height: "2.75rem", borderRadius: ".5rem", objectFit: "cover", flexShrink: 0 }} />
                   ) : (
@@ -63,12 +63,14 @@ export function createMenuTab(ctx) {
                     </button>
                   )
                 )}
-                <div className="w-20 shrink-0">
-                  <div className={`text-sm font-semibold ${isToday ? "text-emerald-700" : ""}`}>{day}</div>
-                  <div className="text-[10px] text-stone-400">
-                    {fmtDay(key)}
-                    {isToday ? t(" · vandaag") : ""}
+                <div className="shrink-0" style={{ width: "2.5rem" }}>
+                  <div className={`text-sm font-semibold ${isToday ? "text-emerald-700" : ""}`}>
+                    {day.slice(0, 1) + day.slice(1, 2).toLowerCase()}
+                    {mealStatus[key] && (
+                      <span className="mealmini" title={mealStatus[key].title}>{mealStatus[key].icon}</span>
+                    )}
                   </div>
+                  <div className="text-[10px] text-stone-400">{isToday ? t("vandaag") : fmtDay(key)}</div>
                   {ttMarks.length > 0 && (
                     <span
                       className="chip"
@@ -145,11 +147,6 @@ export function createMenuTab(ctx) {
                 >
                   👥{eatersOverride != null && <span className="ebadge">{eatersOverride}</span>}
                 </button>
-                {mealStatus[key] && (
-                  <span className="shrink-0 text-sm" title={mealStatus[key].title}>
-                    {mealStatus[key].icon}
-                  </span>
-                )}
                 {isToday && (
                   <button
                     className="shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center bg-stone-100 text-stone-500"

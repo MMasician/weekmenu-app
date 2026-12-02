@@ -142,7 +142,7 @@ export function createSettingsTab(ctx) {
       <div className="mb-2 text-xs text-stone-500">Instellingen per huishouden</div>
 
 
-      {SectionCard({ title: t("Weergave"), count: THEMES.length, open: !!secOpen.weergave, onToggle: () => toggleSec("weergave"), infoBtn: infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden.")), content: () => (<div>
+      {SectionCard({ title: t("Weergave"), count: THEMES.length, open: !!secOpen.weergave, onToggle: () => toggleSec("weergave"), infoBtn: infoBtn("thema", t("Thema van de app — lokaal opgeslagen per huishouden."), true), content: () => (<div>
 
         {THEMES.map((th) => (
           <label key={th.key} className="flex items-center gap-2 py-1.5 cursor-pointer text-sm" title={t("Thema {thema}", { thema: t(th.label) })}>
@@ -268,7 +268,7 @@ export function createSettingsTab(ctx) {
       </div>
       ) })}
 
-      {SectionCard({ title: t("🛵 Afhaalmaaltijden (bestelsites)"), count: (settings.takeawayLinks || []).length, open: !!secOpen.afhaal, onToggle: () => toggleSec("afhaal"), infoBtn: infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.")), content: () => (<div>
+      {SectionCard({ title: t("🛵 Afhaalmaaltijden (bestelsites)"), count: (settings.takeawayLinks || []).length, open: !!secOpen.afhaal, onToggle: () => toggleSec("afhaal"), infoBtn: infoBtn("afhaal", t("Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen."), true), content: () => (<div>
 
         {(settings.takeawayLinks || []).map((l, i) => (
           <div key={l.id} className="flex gap-2 mb-2">
@@ -302,7 +302,7 @@ export function createSettingsTab(ctx) {
       </div>
       ) })}
 
-      {SectionCard({ title: t("📦 Productcatalogus"), count: products.length, toggleTitle: "Productcatalogus in-/uitklappen", open: catOpen, onToggle: () => setCatOpen((o) => !o), infoBtn: infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags.")), right: <span>
+      {SectionCard({ title: t("📦 Productcatalogus"), count: products.length, toggleTitle: "Productcatalogus in-/uitklappen", open: catOpen, onToggle: () => setCatOpen((o) => !o), infoBtn: infoBtn("catalogus", t("Elk ingrediënt, voorraadproduct en extra artikel is hier een product met categorie, eenheid en optionele winkelvoorkeur. Klik op een naam om te wijzigen (daar kun je ook splitsen); ✕ verwijdert het product (koppelingen vallen terug op vrije tekst). Samenvoegen: ☑ Selecteer aan, ≥ 2 producten aanvinken, dan Samenvoegen… — jij kiest de kanjer en de per-recept tags."), true), right: <span>
           {catOpen && (
             <button type="button" className={`chip${mergePickMode ? " on" : ""}`} title="Producten zelf selecteren om samen te voegen" onClick={() => setMergePickMode((m) => !m)}>☑ Selecteer</button>
           )}

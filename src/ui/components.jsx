@@ -7,11 +7,11 @@ import { PN, OFF } from "../lib/externals.js";
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 export function makeInfoBtn(infoOpen, setInfoOpen) {
-  return (id, content) => (
+  return (id, content, bare) => (
     <span className="relative inline-flex align-middle">
       <button
         type="button"
-        className={`iconbtn sm${infoOpen === id ? " on" : ""}`}
+        className={`iconbtn sm${bare ? " bare" : ""}${infoOpen === id ? " on" : ""}`}
         title="Uitleg"
         onClick={(e) => { e.stopPropagation(); setInfoOpen(infoOpen === id ? null : id); }}
       >

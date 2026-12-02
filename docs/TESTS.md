@@ -70,6 +70,13 @@
 - Pure samenvoegregels (`mergeShareBundle` uit `src/app.js`): nieuwer uit bestand wint (+conflict met hier/daar), gelijke ts blijft, nieuwe records toegevoegd, bron-verwijdering verwijdert lokaal en bewaart de markering, lokaal verwijderde blijft weg tenzij nieuwer uit bron, chips-gates (chip uit = soort blijft lokaal), weekmenu per dag, instellingen/vinkjes als geheel, puur/deterministisch.
 
 ### Consistente UI over alle tabs (ADR-036, `tools/test-consistente-ui.cjs` + aanpassingen in bestaande tests)
+
+### Leesbaarheid & uniformiteit van de lijsten (ADR-038, `tools/test-leesbaarheid-uniformiteit.cjs`)
+- Weekmenu: dagkolom 2.5rem met Za/Zo/…-labels, bij vandaag alleen "vandaag", ✅/❗ als `.mealmini` in de dagkolom (niet rechts in de regel), ingeklapt geen 44px thumbnail (wel bij uitgeklapt), `.dish-input` blijft een `<input>`.
+- Recepten: `.rowhead` op de regel-kop, ✏️/📅 `.iconbtn.bare`, kaart blijft.
+- Voorraad: geen "op lijst"-tag (wel oranje tekort-getal), `.rowhead` op de locatienaam, kaart blijft.
+- Instellingen: sectie-info-knopjes `.iconbtn sm bare`.
+- styles.css: `.rowhead`/`.mealmini` aanwezig, `.dish-input` kaderloos met focus-rand.
 - Titelbalk (`.titlebar` + `.tt` + `.tb-icons`) aanwezig op alle 5 tabs.
 - Instellingen: 6 klapsecties initieel dicht (`secOpen` leeg/false), klik opent (`supermarkten: true`) en sluit weer; geen sectie-inhoud in beeld zolang dicht.
 - Deel-pulldown: iconbtn "Deelopties" in de titelbalk; pulldown met Exporteer…/Importeer…/Uitleg over delen; import-pitem bevat verborgen file-input (accept json); tweede klik sluit.

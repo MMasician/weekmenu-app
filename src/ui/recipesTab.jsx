@@ -22,7 +22,7 @@ export function createRecipesTab(ctx) {
         <div className="flex items-center gap-1 px-3 py-2.5">
           <button
             onClick={() => { setOpenRecipe(isOpen ? null : r.id); if (!isOpen) { setEditRecipe(null); void ensureDishFoto(r.id); } setTagDraft(""); }}
-            className="flex-1 text-left min-w-0"
+            className="rowhead flex-1 text-left min-w-0"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-sm flex items-center gap-2 min-w-0">
@@ -32,10 +32,10 @@ export function createRecipesTab(ctx) {
               <span className="text-stone-400 text-xs shrink-0">{isOpen || isEdit ? "▴" : "▾"}</span>
             </div>
           </button>
-          <button className="iconbtn" title="Recept bewerken" onClick={() => { setEditRecipe(isEdit ? null : r.id); setOpenRecipe(null); setTagDraft(""); void ensureDishFoto(r.id); }}>
+          <button className="iconbtn bare" title="Recept bewerken" onClick={() => { setEditRecipe(isEdit ? null : r.id); setOpenRecipe(null); setTagDraft(""); void ensureDishFoto(r.id); }}>
             ✏️
           </button>
-          <button className="iconbtn" title="Toevoegen aan een onvergrendelde dag van deze week" onClick={() => setDaySheetRecipe(r)}>📅</button>
+          <button className="iconbtn bare" title="Toevoegen aan een onvergrendelde dag van deze week" onClick={() => setDaySheetRecipe(r)}>📅</button>
         </div>
         {isOpen && !isEdit && (
           <div className="px-3 pb-3 border-t border-stone-100">

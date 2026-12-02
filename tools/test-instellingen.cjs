@@ -61,7 +61,7 @@ function make(seed) {
   const dayLabels = () => {
     const out = [];
     walk(render(), (n) => {
-      if (n && n.type === "div" && n.props && String(n.props.className || "").indexOf("w-20 shrink-0") !== -1) {
+      if (n && n.type === "div" && n.props && n.props.className === "shrink-0" && n.props.style && n.props.style.width === "2.5rem") {
         const inner = n.children[0];
         out.push(inner && inner.children ? inner.children[0] : n.children[0]);
       }
@@ -77,7 +77,7 @@ function make(seed) {
   const h = t.html();
   check("tab Instellingen aanwezig", !!t.findTab("Instellingen"));
   check("standaard 4 eters in header", h.indexOf("4 eters") !== -1);
-  check("standaard weekstart Zaterdag als eerste dag", t.dayLabels()[0] === "Zaterdag");
+  check("standaard weekstart zaterdag als eerste dag (afgekort Za, ADR-038)", t.dayLabels()[0] === "Za");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
   check("standaard vis op dag 0 en 4", t.catOf(menu[0].id) === "vis" && t.catOf(menu[4].id) === "vis");
@@ -107,7 +107,7 @@ function make(seed) {
   const t = make(seed);
   const h = t.html();
   check("aantal eters 6 in header", h.indexOf("6 eters") !== -1);
-  check("weekstart maandag als eerste dag", t.dayLabels()[0] === "Maandag" && t.dayLabels()[6] === "Zondag");
+  check("weekstart maandag als eerste dag (afgekort Ma/Zo, ADR-038)", t.dayLabels()[0] === "Ma" && t.dayLabels()[6] === "Zo");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
   check("vis op ingestelde dagen 1 en 5", t.catOf(menu[1].id) === "vis" && t.catOf(menu[5].id) === "vis");
@@ -144,7 +144,7 @@ function make(seed) {
   const t = make(seed);
   const h = t.html();
   check("gedeeltelijke settings aangevuld: 9 eters", h.indexOf("9 eters") !== -1);
-  check("weekstart default (Zaterdag)", t.dayLabels()[0] === "Zaterdag");
+  check("weekstart default (zaterdag, afgekort Za)", t.dayLabels()[0] === "Za");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
   check("vergrendelde dag 4 blijft r25", !!menu[4] && menu[4].id === "r25" && menu[4].locked === true);
@@ -171,7 +171,7 @@ function make(seed) {
   let st = t.settingsState();
   check("weekStartDay=2 doorgevoerd in state", !!st && st.weekStartDay === 2);
   t.findTab("Weekmenu").props.onClick();
-  check("menu toont week vanaf maandag", t.dayLabels()[0] === "Maandag" && t.dayLabels()[6] === "Zondag");
+  check("menu toont week vanaf maandag (afgekort Ma/Zo)", t.dayLabels()[0] === "Ma" && t.dayLabels()[6] === "Zo");
 
   t.findTab("Instellingen").props.onClick();
   // ADR-036: sectie 'Eetpatroon' openen (initieel ingeklapt)

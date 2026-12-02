@@ -48,7 +48,7 @@ function make(seed) {
   check("en: geen Nederlandse tablabels meer", !t.findTab("Weekmenu") && !t.findTab("Instellingen"));
   check("en: knop 'Generate week menu'", t.html().indexOf("Generate week menu") !== -1);
   check("en: header 'Week menu & Shopping'", t.html().indexOf("Week menu & Shopping") !== -1);
-  check("en: dagnaam in het Engels (zaterdag -> Saturday)", t.html().indexOf("Saturday") !== -1 || t.html().indexOf("Sat") !== -1);
+  check("en: dagnaam afgekort in het Engels (zaterdag -> Sa, ADR-038)", t.html().indexOf("\"Sa\"") !== -1);
   // boodschappen-tab in het Engels
   const t2 = make({ settings: { language: "en" }, menuByDate: {} });
   t2.findTab("Shopping").props.onClick();
