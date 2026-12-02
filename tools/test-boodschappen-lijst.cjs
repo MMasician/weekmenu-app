@@ -458,5 +458,48 @@ const baseSeed = () => ({
   check("ADR-039: na Verwerk update is het oude vinkje van het (verborgen) tekort gewist", checkedState.some((x) => x["stock-Melk"] === false));
 }
 
+// ---------- 13. ADR-039: tekort via edit-modus (want omhoog) wist óók een stale vinkje ----------
+{
+  const seed = {
+    settings: { householdSize: 4, weekStartDay: 0, markets: [{ key: "ah", label: "Albert Heijn", defaultShop: true }] },
+    stock: [{ name: "Kaas", loc: "loc-koel", cat: "zuivel", market: null, want: 2, have: 2 }],
+    extraItems: [],
+    checked: { "stock-Kaas": true },
+    done: {},
+  };
+  const t = make(seed);
+  t.findTab("Voorraad").props.onClick();
+  let koelCard = null;
+  t.walk(t.render(), (n) => {
+    if (!koelCard && n && n.type === "div" && String(n.props.className || "").indexOf("bg-white rounded-xl") !== -1 && JSON.stringify(serialize(n)).indexOf("Koelkast") !== -1) koelCard = n;
+  });
+  let uitklap = null;
+  t.walk(koelCard, (n) => { if (!uitklap && n && n.type === "button" && String(n.props.title || "") === "Uitklappen") uitklap = n; });
+  uitklap.props.onClick();
+  let koelCard2 = null;
+  t.walk(t.render(), (n) => {
+    if (!koelCard2 && n && n.type === "div" && String(n.props.className || "").indexOf("bg-white rounded-xl") !== -1 && JSON.stringify(serialize(n)).indexOf("Koelkast") !== -1) koelCard2 = n;
+  });
+  let editBtn = null;
+  t.walk(koelCard2, (n) => { if (!editBtn && n && n.type === "button" && String(n.props.title || "") === "Gewenste hoeveelheden in deze locatie bewerken") editBtn = n; });
+  editBtn.props.onClick(); // edit-modus aan voor de Koelkast
+  let kaasRow = null;
+  t.walk(t.render(), (n) => {
+    if (!kaasRow && n && n.type === "div" && String(n.props.className || "").indexOf("px-3 py-2") !== -1 && JSON.stringify(serialize(n)).indexOf("Kaas") !== -1) kaasRow = n;
+  });
+  let wantSpan = null;
+  t.walk(kaasRow, (n) => { if (!wantSpan && n && n.props && String(n.props.title || "") === "Gewenste voorraad aanpassen") wantSpan = n; });
+  wantSpan.children.find((c) => c && c.children && c.children[0] === "+").props.onClick(); // want 2 -> 3, have 2 < 3
+  const stockSt = t.m.hooks.state.find((x) => Array.isArray(x) && x.length && x[0] && "have" in x[0]);
+  check("ADR-039: tekort via edit-modus (want 2 -> 3, have 2)", stockSt.find((s) => s.name === "Kaas").want === 3);
+  const checkedStates = t.m.hooks.state.filter((x) => x && !Array.isArray(x) && typeof x === "object" && "stock-Kaas" in x);
+  check("ADR-039: edit-modus wist het stale vinkje van het tekort", checkedStates.some((x) => x["stock-Kaas"] === false));
+  t.findTab("Boodschappen").props.onClick();
+  const row = t.rowWithLabel("1 Kaas");
+  let box = null;
+  t.walk(row, (n) => { if (!box && n && n.type === "input" && n.props.type === "checkbox") box = n; });
+  check("ADR-039: tekort-rij op de lijst is niet voorgevinkt", !!box && box.props.checked === false);
+}
+
 console.log(fails === 0 ? "ALLE TESTS GESLAAGD" : fails + " TEST(S) GEFAALD");
 process.exit(fails === 0 ? 0 : 1);

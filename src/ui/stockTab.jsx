@@ -98,9 +98,7 @@ export function createStockTab(ctx) {
                             <button className="w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600" onClick={() => bumpWant(s.i, 1)}>+</button>
                           </span>
                         )}
-                        {editing && (
-                          <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>
-                        )}
+                        {editing && <button className="text-stone-300 hover:text-red-500 text-sm" title="Product verwijderen" onClick={() => deleteProduct(s.i)}>✕</button>}
                       </div>
                       {renderProductCard("stock-" + s.i)}
                       </div>

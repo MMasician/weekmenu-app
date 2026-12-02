@@ -1222,14 +1222,12 @@ function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    const x = stock[i];
-    const have = x ? Math.max(0, x.have + d) : 0;
+    const x = stock[i], have = x ? Math.max(0, x.have + d) : 0;
     setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
     if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    const x = stock[i];
-    const want = x ? Math.max(0, x.want + d) : 0;
+    const x = stock[i], want = x ? Math.max(0, x.want + d) : 0;
     setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
     if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
@@ -5812,9 +5810,7 @@ function createStockTab(ctx) {
                             s.name
                           )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "tekort" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing && (
                           /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Gewenste voorraad aanpassen") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": "w-6 text-center text-sm font-medium text-stone-700" }, s.want), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, 1) }, "+"))
-                        ), editing && (
-                          /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")
-                        )), renderProductCard("stock-" + s.i))
+                        ), editing && /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")), renderProductCard("stock-" + s.i))
                     );
                   }), items.length === 0 && (
                     /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Nog geen producten in deze locatie."))

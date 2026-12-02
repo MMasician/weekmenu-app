@@ -1154,14 +1154,12 @@ export function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    const x = stock[i];
-    const have = x ? Math.max(0, x.have + d) : 0;
+    const x = stock[i], have = x ? Math.max(0, x.have + d) : 0;
     setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
     if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    const x = stock[i];
-    const want = x ? Math.max(0, x.want + d) : 0;
+    const x = stock[i], want = x ? Math.max(0, x.want + d) : 0;
     setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
     if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
