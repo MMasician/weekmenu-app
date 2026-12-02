@@ -1101,6 +1101,7 @@ function useAppStore() {
         if (!t) { ings.splice(idx, 1); return { ...r, ingredients: ings }; }
         const cur = ings[idx] || {};
         ings[idx] = { pid: prod ? prod.id : null, amount: cur.amount != null ? cur.amount : null, unit: cur.unit || (prod && prod.unit) || null, name: prod ? prod.name : t };
+        ings[idx].orGroup = cur.orGroup; // ADR-037: of-relatie behouden bij invullen van de rij
         return { ...r, ingredients: ings };
       })
     );
@@ -1114,6 +1115,7 @@ function useAppStore() {
         const ings = [...(r.ingredients || [])];
         const cur = ings[idx] || {};
         ings[idx] = { pid: prod.id, amount: cur.amount != null ? cur.amount : null, unit: cur.unit || prod.unit || null, name: prod.name };
+        ings[idx].orGroup = cur.orGroup; // ADR-037: of-relatie behouden bij autocomplete-selectie
         return { ...r, ingredients: ings };
       })
     );
@@ -1199,6 +1201,7 @@ function useAppStore() {
       if (!t) { ings.splice(idx, 1); return { ...nr, ingredients: ings }; }
       const cur = ings[idx] || {};
       ings[idx] = { pid: prod ? prod.id : null, amount: cur.amount != null ? cur.amount : null, unit: cur.unit || (prod && prod.unit) || null, name: prod ? prod.name : t };
+      ings[idx].orGroup = cur.orGroup; // ADR-037: of-relatie behouden bij invullen van de rij
       return { ...nr, ingredients: ings };
     });
     setIngDrafts((d) => { const o = { ...d }; delete o["new:" + idx]; return o; });
@@ -1209,6 +1212,7 @@ function useAppStore() {
       const ings = [...(nr.ingredients || [])];
       const cur = ings[idx] || {};
       ings[idx] = { pid: prod.id, amount: cur.amount != null ? cur.amount : null, unit: cur.unit || prod.unit || null, name: prod.name };
+      ings[idx].orGroup = cur.orGroup; // ADR-037: of-relatie behouden bij autocomplete-selectie
       return { ...nr, ingredients: ings };
     });
     setIngDrafts((d) => { const o = { ...d }; delete o["new:" + idx]; return o; });

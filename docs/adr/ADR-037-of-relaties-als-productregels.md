@@ -16,6 +16,8 @@
    **lege productregel** toe aan dezelfde groep (eigen aantal/eenheid/naam, met autocomplete).
    Alternatieven renderen ingesprongen (`orindent` + `of`-label + connectielijn); alleen de
    hoofdregel toont `of +`. Het oude inline of-invoerveld (or-tag) is vervallen.
+   Alle invoer-handlers (naam via blur/Enter/autocomplete, aantal, eenheid) behouden `orGroup`
+   (spread over de bestaande rij) — de of-relatie blijft dus staan tijdens én na het invullen.
 3. **Readonly (recepten-tab):** een or-groep rendert als **één OF-tag** (`ortag`, breedte past
    zich aan de tekst aan — niet schermvullend) met alle opties mét hoeveelheden, `·`-gescheiden.
    Losse ingrediënten blijven prodchips.
