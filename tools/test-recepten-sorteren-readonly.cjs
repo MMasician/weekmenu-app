@@ -41,7 +41,7 @@ function make(seed) {
   };
   const iconBtn = (title) => {
     let found = null;
-    walk(render(), (n) => { if (n && n.type === "button" && n.props.className === "iconbtn" && n.props.title === title) found = n; });
+    walk(render(), (n) => { if (n && n.type === "button" && String(n.props.className || "").indexOf("iconbtn") === 0 && n.props.title === title) found = n; });
     return found;
   };
   const inputWithPlaceholder = (ph) => {
@@ -70,7 +70,7 @@ function make(seed) {
   t.buttonsWithText("Laatst gegeten (langst geleden eerst)")[0].props.onClick();
   h = t.html();
   check("na keuze 'laatst': platte lijst met teller + chip '🕒 Laatst gegeten'", h.indexOf("van 52 recepten") !== -1 && h.indexOf("Laatst gegeten") !== -1);
-  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0") f = n; }); return f; })();
+  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "").indexOf("flex-1 text-left min-w-0") !== -1) f = n; }); return f; })();
   if (rowBtn) rowBtn.props.onClick();
   h = t.html();
   check("bij uitgeklapt recept: badge '🔒 Onbekend' in het detail (ADR-036: badges alleen bij open)", h.indexOf("Onbekend") !== -1);
@@ -112,7 +112,7 @@ function make(seed) {
   // ADR-036: badges staan alleen in het uitgeklapte detail -> rij openen voór checken
   const openRow = (name) => {
     let f = null;
-    t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0" && JSON.stringify(n.children || []).indexOf(name) !== -1) f = n; });
+    t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "").indexOf("flex-1 text-left min-w-0") !== -1 && JSON.stringify(n.children || []).indexOf(name) !== -1) f = n; });
     if (f) f.props.onClick();
   };
   openRow("Gamma");

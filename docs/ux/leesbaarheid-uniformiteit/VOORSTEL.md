@@ -1,6 +1,6 @@
 # UX-voorstel: leesbaarheid en uniformiteit van de uitklapbare lijsten (weekmenu, recepten, voorraad, instellingen)
 
-**Status: WACHT OP AKKOORD — alleen mocks, nog niets geïmplementeerd.** Na akkoord per scherm en keuze van de gewenste versies wordt dit in dezelfde PR geïmplementeerd (SPECS/ADR/tests/`src/` + cache-bump).
+**Status: GEACCORDEERD & GEÏMPLEMENTEERD (PR #107, ADR-038).** Alle schermen akkoord in ronde 2: weekmenu r2-02 (vF), recepten r2-03, voorraad r2-04, instellingen vB.
 
 ## Aanleiding (wensen eigenaar)
 
@@ -56,6 +56,8 @@ Mocks zijn gerenderd in de eigen huisstijl van de app (390×844, eigen `styles.c
 - `r2-03-recepten-vB2-zonder-grijs-kader.png` — kaart blijft, regel-kopknop zonder grijs kader (transparent), ✏️/📅 kaal.
 - `r2-04-voorraad-vB2-zonder-op-lijst-zonder-grijs-kader.png` — "op lijst" weg, locatie-kaart blijft, locatienaam zonder grijs kader, −/+ knoppen onveranderd op hun vaste plaats.
 
-### Nog open (keuze ronde 2)
-1. **Weekmenu**: dagkolom **3rem (vE)** of **2,5rem (vF)**?
-2. Bevestiging dat r2-03 (recepten) en r2-04 (voorraad) zo goed zijn — dan implementeren we weekmenu vE/vF + recepten r2 + voorraad r2 + instellingen vB (al akkoord) in deze PR.
+### Keuzes ronde 2 (definitief)
+1. **Weekmenu**: **vF gekozen** (dagkolom 2,5rem; vE met 3rem bleef als alternatief staan).
+2. **r2-03 (recepten) en r2-04 (voorraad) bevestigd**; instellingen vB was al volledig akkoord.
+
+Geïmplementeerd in PR #107: `src/ui/menuTab.jsx` (dagrij vF), `src/ui/recipesTab.jsx` + `src/ui/stockTab.jsx` + `src/ui/components.jsx` + `src/ui/settingsTab.jsx` (kaders/omlijningen weg), `styles.css` (`.rowhead`, `.mealmini`, kaderloze `.dish-input`), `tools/test-leesbaarheid-uniformiteit.cjs` + aangepaste bestaande tests, SPECS.md/TESTS.md, ADR-038, CACHE_VERSION v42.

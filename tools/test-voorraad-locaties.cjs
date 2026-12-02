@@ -151,7 +151,7 @@ function make(seed) {
   haveSpan.children.find((c) => c && c.children && c.children[0] === "−").props.onClick(); // 2 -> 1
   const melk = t.stockState().find((s) => s.name === "Melk");
   check("have aanpasbaar via stepper (Melk 2 -> 1, tekort)", melk.have === 1 && melk.want === 2);
-  check("tekort gemarkeerd ('op lijst')", t.html().indexOf("op lijst") !== -1);
+  check("tekort niet meer als 'op lijst'-tag (ADR-038), wel oranje getal", t.html().indexOf("op lijst") === -1 && t.html().indexOf("text-orange-600") !== -1);
   const kRow2 = t.findRow("Kroepoek");
   t.childIn(kRow2, (n) => n && n.type === "button" && n.props.title === "Product verwijderen").props.onClick();
   check("product altijd verwijderbaar", !t.stockState().some((s) => s.name === "Kroepoek"));

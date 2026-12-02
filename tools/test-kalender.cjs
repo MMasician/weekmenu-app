@@ -63,7 +63,7 @@ function make(seed) {
   const dayCells = () => {
     const out = [];
     walk(render(), (n) => {
-      if (n && n.type === "div" && n.props && String(n.props.className || "").indexOf("w-20 shrink-0") !== -1) out.push(n);
+      if (n && n.type === "div" && n.props && n.props.className === "shrink-0" && n.props.style && n.props.style.width === "2.5rem") out.push(n);
     });
     return out;
   };
@@ -100,7 +100,7 @@ function make(seed) {
   const keys = weekKeysFor(w, 0);
   const today = dateKey(new Date());
   const dates = t.dayDates();
-  check("bij openen toont de week de 7 datums van de huidige week", dates.length === 7 && dates.every((d, i) => d.slice(0, 5) === dayShort(keys[i])));
+  check("bij openen toont de week de 7 datums van de huidige week (vandaag: alleen 'vandaag', ADR-038)", dates.length === 7 && dates.every((d, i) => (keys[i] === today ? d === "vandaag" : d.slice(0, 5) === dayShort(keys[i]))));
   check("vandaag gemarkeerd in de daglijst", dates[keys.indexOf(today)].indexOf("vandaag") !== -1);
   check("weekmenu-tab toont titelbalk met knop 'Kies een datum' (iconbtn 📅, ADR-036)", !!t.findBtnByTitle("Kies een datum"));
   check("zonder sheet geen kalendercellen op de tab", t.calCells().length === 0);
@@ -138,7 +138,8 @@ function make(seed) {
   t.findButton("Naar deze week").props.onClick();
   keys = weekKeysFor(w, 0);
   dates = t.dayDates();
-  check("'Naar deze week' zet terug naar de huidige week", dates.length === 7 && dates.every((d, i) => d.slice(0, 5) === dayShort(keys[i])));
+  const todayNow = dateKey(new Date());
+  check("'Naar deze week' zet terug naar de huidige week (vandaag: alleen 'vandaag', ADR-038)", dates.length === 7 && dates.every((d, i) => (keys[i] === todayNow ? d === "vandaag" : d.slice(0, 5) === dayShort(keys[i]))));
   check("bij offset 0 weer geen 'Naar deze week'-knop", !t.findButton("Naar deze week"));
 }
 

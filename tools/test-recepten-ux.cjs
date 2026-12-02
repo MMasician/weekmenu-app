@@ -132,7 +132,7 @@ function make(seed) {
   check("export/import/reset onderaan aanwezig", t.html().indexOf("Exporteren") !== -1 && t.html().indexOf("Importeren") !== -1 && t.html().indexOf("Standaardlijst terug") !== -1);
   check("zonder filters: gegroepeerd per categorie (Vega-kop)", t.nodesWithClass("rounded-full").length >= 4);
   check("ingeklapt: géén tijd-badges in de rijen (ADR-036)", ["tb-kort", "tb-lang", "tb-normaal"].every((c) => t.html().indexOf(c) === -1));
-  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0") f = n; }); return f; })();
+  const rowBtn = (() => { let f = null; t.walk(t.render(), (n) => { if (!f && n && n.type === "button" && String(n.props.className || "").indexOf("flex-1 text-left min-w-0") !== -1) f = n; }); return f; })();
   if (rowBtn) rowBtn.props.onClick();
   check("uitgeklapt: wél tijd-badge/tags in het detail", t.html().indexOf("tb-normaal") !== -1 || t.html().indexOf("tb-kort") !== -1 || t.html().indexOf("tb-lang") !== -1);
   check("geen 'wie kan dit koken' in de lijst", h.indexOf("Wie kan dit koken") === -1);

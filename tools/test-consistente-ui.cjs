@@ -131,7 +131,7 @@ function make(seed) {
   let card = cardOf("Alpha");
   check("ingeklapt recept: geen tag-chips in de rij", tagCount(card) === 0);
   let rowBtn = null;
-  t.walk(card, (n) => { if (!rowBtn && n && n.type === "button" && String(n.props.className || "") === "flex-1 text-left min-w-0") rowBtn = n; });
+  t.walk(card, (n) => { if (!rowBtn && n && n.type === "button" && String(n.props.className || "").indexOf("flex-1 text-left min-w-0") !== -1) rowBtn = n; });
   rowBtn.props.onClick();
   card = cardOf("Alpha");
   check("uitgeklapt recept: tag 'favoriet' zichtbaar in het detail", tagCount(card) >= 1 && t.textOf(card).indexOf("favoriet") !== -1);
