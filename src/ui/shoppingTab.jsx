@@ -189,12 +189,17 @@ export function createShoppingTab(ctx) {
                     )}
                     {r.note && <span className="text-stone-400">{` ${r.note}`}</span>}
                     {r.orWarn && <span className="warn" title={t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst")}>❗</span>}
-                    {showDate && r.dayKeys.map((dk, i) => (
-                      <span key={dk} className={`datechip${i === r.dayKeys.length - 1 ? " last" : ""}`}>{`${dayShortOf(dk)} ${fmtDay(dk)}`}</span>
-                    ))}
                   </span>
+                  {(showDate || r.packTag) && ( // ADR-040: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
+                    <span className="ml-auto flex items-center gap-1 shrink-0">
+                      {r.packTag && <span className="datechip">{r.packTag}</span>}
+                      {showDate && r.dayKeys.map((dk, i) => (
+                        <span key={dk} className={`datechip${i === r.dayKeys.length - 1 ? " last" : ""}`}>{`${dayShortOf(dk)} ${fmtDay(dk)}`}</span>
+                      ))}
+                    </span>
+                  )}
                   {r.mkt && (
-                    <span className="ml-auto chip mkt" title="Winkelvoorkeur: dit artikel wordt daar gehaald">
+                    <span className={`chip mkt${(showDate || r.packTag) ? "" : " ml-auto"}`} title="Winkelvoorkeur: dit artikel wordt daar gehaald">
                       {marketChip(r.mkt)}
                     </span>
                   )}

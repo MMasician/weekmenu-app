@@ -20,7 +20,7 @@ const sandbox = {
 };
 vm.runInNewContext(code, sandbox, { filename: swPath });
 check("sw.js laadt zonder fout en registreert install/activate/fetch", !!listeners.install && !!listeners.activate && !!listeners.fetch);
-check("sw.js CACHE_VERSION = weekmenu-app-v43", /CACHE_VERSION = "weekmenu-app-v43"/.test(code));
+check("sw.js CACHE_VERSION = weekmenu-app-v44", /CACHE_VERSION = "weekmenu-app-v44"/.test(code));
 
 console.log(fails ? `\n${fails} FAIL` : "\nALL PASS");
 process.exit(fails ? 1 : 0);

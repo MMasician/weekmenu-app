@@ -191,7 +191,7 @@ const SEED = {
   check("prodlink gevonden voor kokosmelk", !!link);
   link.props.onClick();
   h = t.html();
-  check("klik op productnaam opent inline product-kaart (Opslaan/Verwijderen)", h.indexOf("Opslaan") !== -1 && h.indexOf("Verwijderen") !== -1 && h.indexOf("Eenheid (standaard bij dit product)") !== -1);
+  check("klik op productnaam opent inline product-kaart (Opslaan/Verwijderen)", h.indexOf("Opslaan") !== -1 && h.indexOf("Verwijderen") !== -1 && h.indexOf("Standaard eenheid in recepten") !== -1);
 }
 
 // ---------- 6. Instellingen: productcatalogus met zoekveld, verwijderen (typefouten), unlink -> vrije tekst ----------

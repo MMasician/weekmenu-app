@@ -124,7 +124,7 @@ function make(seed) {
   check("productnaam in de rij is klikbaar (prodlink)", !!kLink);
   kLink.props.onClick();
   h = t.html();
-  check("product-kaart klapt inline open (categorie-chip + eenheid + winkel)", h.indexOf("Eenheid (standaard bij dit product)") !== -1 && h.indexOf("Voorkeurssupermarkt") !== -1 && h.indexOf("Opslaan") !== -1 && h.indexOf("Categorie van dit product") !== -1);
+  check("product-kaart klapt inline open (categorie-chip + eenheid + winkel)", h.indexOf("Standaard eenheid in recepten") !== -1 && h.indexOf("Voorkeurssupermarkt") !== -1 && h.indexOf("Opslaan") !== -1 && h.indexOf("Categorie van dit product") !== -1);
   t.selectWithOption("(maaltijd)saus").props.onChange({ target: { value: "(maaltijd)saus" } });
   t.btnByText("Lidl").props.onClick(); // winkel-chip in de kaart
   t.btnByText("Opslaan").props.onClick();

@@ -140,13 +140,22 @@ export function createSharedViews(ctx) {
         </div>
         <div className="grid grid-cols-2 gap-2 mt-2">
           <label className="text-xs">
-            <span className="text-stone-500">Eenheid (standaard bij dit product)</span>
+            <span className="text-stone-500">{t("Standaard eenheid in recepten")}</span>
             <select className="w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600" value={prodEdit.unit || ""} onChange={(e) => setProdEdit({ ...prodEdit, unit: e.target.value || null })}>
               <option value="">–</option>
               {UNITS.map((u) => (<option key={u} value={u}>{u}</option>))}
             </select>
           </label>
-          <div className="text-xs">
+          <label className="text-xs">
+            <span className="text-stone-500">{t("Verpakkingseenheid (winkel)")}</span>
+            <select className="w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600" value={prodEdit.packLabel || ""} onChange={(e) => setProdEdit({ ...prodEdit, packLabel: e.target.value || null })}>
+              <option value="">–</option>
+              {UNITS.map((u) => (<option key={u} value={u}>{u}</option>))}
+            </select>
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <div className="text-xs col-span-2">
             <span className="text-stone-500">Voorkeurssupermarkt</span>
             <div className="filterrow" style={{ marginTop: ".25rem" }}>
               <button className={`chip${!prodEdit.market ? " on" : ""}`} onClick={() => setProdEdit({ ...prodEdit, market: null })}>geen</button>

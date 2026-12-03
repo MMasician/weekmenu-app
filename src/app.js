@@ -60,7 +60,7 @@ module.exports.default = function App() {
 // vouwt alleen plain-functie-aanroepen open, dus alle hooks blijven hier in één scope).
 const { useEffect, useMemo, useState } = React; // React global (vendor/react.min.js)
 const __imp0 = require("../domain/catalog.js");
-const { UNIT_FACTOR, UNIT_GROUP, buildCatalog, convertAmount, fmtFactor, ingLabel, ingUnit, migrateRecipesIngredients, normalizeAmountUnit, normalizePack, normalizeProducts, pidOfName, priceKey, productKey, roundAmt, scaleIng, shopDisplayAmount } = __imp0;
+const { UNITS, UNIT_FACTOR, UNIT_GROUP, buildCatalog, convertAmount, fmtFactor, ingLabel, ingUnit, migrateRecipesIngredients, normalizeAmountUnit, normalizePack, normalizeProducts, pidOfName, priceKey, productKey, roundAmt, scaleIng, shopDisplayAmount } = __imp0;
 const __imp1 = require("../domain/dates.js");
 const { addDays, dateKey, fmtDay, fmtShort, monthGrid, startOfWeek, weekDateKeys, weekStartFor } = __imp1;
 const __imp2 = require("../i18n/index.js");
@@ -141,6 +141,7 @@ function useAppStore() {
   const [recipeInfoOpen, setRecipeInfoOpen] = useState(false);
   const [recipeSort, setRecipeSort] = useState("naam"); // "naam" | "laatst" — sorteren op laatst gegeten (ADR-018), vluchtig
   const [sortMenuOpen, setSortMenuOpen] = useState(false); // sorteer-dropdown open (ADR-018)
+  const [nutriView, setNutriView] = useState("portion"); // ADR-040: weergave voedingswaarden in recept — "dish" | "portion" | "per100", vluchtig
   const [tagDraft, setTagDraft] = useState(""); // tag-invoer bij het openstaande bewerkte recept
   const [daySheetRecipe, setDaySheetRecipe] = useState(null); // recept waarvoor de dagkiezer (deze week) open is
   const [weekToast, setWeekToast] = useState(""); // melding na toevoegen aan het weekmenu
@@ -791,7 +792,7 @@ function useAppStore() {
     if (!p) return;
     if (p.ean) void ensureProdFoto(p.ean); // #48: OFF-foto uit de lokale cache laden
     setOpenProd(openProd === rowKey ? null : rowKey);
-    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58
+    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, packLabel: p.packLabel || "", tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58, ADR-040: packLabel = verpakkingseenheid (winkel)
   }
   function saveProductEdit() {
     if (!prodEdit) return;
@@ -802,7 +803,7 @@ function useAppStore() {
     // #58: timetag valideren (0 = geen tag, max 365); bij ongeldige invoer oude waarde behouden
     const tt = TT ? TT.validateTimetagInput(prodEdit.timetagDraft == null ? "0" : String(prodEdit.timetagDraft)) : { ok: true, timetag: null };
     const timetag = tt.ok ? tt.timetag : (prodById[prodEdit.id] && prodById[prodEdit.id].timetag) || null;
-    setProducts((ps) => ps.map((p) => (p.id === prodEdit.id ? { ...p, name: name || p.name, cat: String(prodEdit.cat || "overig").trim().toLowerCase(), market: prodEdit.market || null, unit: prodEdit.unit || null, tags, pack, timetag } : p)));
+    setProducts((ps) => ps.map((p) => (p.id === prodEdit.id ? { ...p, name: name || p.name, cat: String(prodEdit.cat || "overig").trim().toLowerCase(), market: prodEdit.market || null, unit: prodEdit.unit || null, packLabel: UNITS.includes(prodEdit.packLabel) ? prodEdit.packLabel : null, tags, pack, timetag } : p)));
     setProdEdit(null);
   }
   // #37: product-tags — zelfde look & feel als tags bij recepten (chip + ×, veld "+ tag toevoegen…")
@@ -1915,6 +1916,8 @@ function useAppStore() {
       const prod = pid ? prodById[pid] : null;
       const disp = parts[0].src === "noing" ? { amount, unit } : shopDisplayAmount(amount, unit, prod);
       const label = parts[0].src === "noing" ? parts[0].label : ingLabel({ pid, amount: disp.amount, unit: disp.unit, name }, prodById); // #43
+      // ADR-040: bij weergave in hele verpakking de inhoud als tag rechts (bijv. "225 g" bij "1 pot Rode curry")
+      const packTag = prod && prod.pack && disp.viaPack ? `${prod.pack.amount} ${prod.pack.unit}` : null;
       return {
         ...(single || parts[0]),
         key: parts.map((pp) => pp.key).join("+"),
@@ -1925,6 +1928,7 @@ function useAppStore() {
         name,
         amount: disp.amount,
         unit: disp.unit,
+        packTag,
         dayKey: dayKeys[0] || null,
         dayKeys,
         note: single ? single.note || "" : "",
@@ -2011,7 +2015,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, nutriView, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setNutriView, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -2102,7 +2106,9 @@ function normalizePack(pack) {
 }
 // #35: weergave op de boodschappenlijst in winkel-eenheid. Som in basiseenheid (g/ml, dichtheid 1 g/ml);
 // als het product een pack heeft -> hele verpakkingen (ceil, alleen hele verpakkingen haalbaar) in de
-// product-eenheid (bijv. "1 pot Kwark"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
+// verpakkingseenheid (packLabel, bijv. "pot"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
+// ADR-040: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
+// alleen een lege of niet-converteerbare eenheid (pot/blik/stuks) telt als aantal verpakkingen.
 function shopDisplayAmount(amount, unit, product) {
   if (amount == null || !Number.isFinite(Number(amount))) return { amount: null, unit: unit || null };
   const a = Number(amount);
@@ -2110,13 +2116,9 @@ function shopDisplayAmount(amount, unit, product) {
   if (pack && UNIT_FACTOR[pack.unit] != null) {
     const packBase = Number(pack.amount) * UNIT_FACTOR[pack.unit];
     if (packBase > 0) {
-      let base = null;
-      if (unit && UNIT_FACTOR[unit] != null) base = a * UNIT_FACTOR[unit];
-      else if (!unit || unit === (product.unit || null)) base = a * packBase; // aantal verpakkingen
-      if (base != null) {
-        const n = Math.max(1, Math.ceil(roundAmt(base) / packBase - 1e-9));
-        return { amount: n, unit: product.unit || null };
-      }
+      const base = unit && UNIT_FACTOR[unit] != null ? a * UNIT_FACTOR[unit] : a * packBase;
+      const n = Math.max(1, Math.ceil(roundAmt(base) / packBase - 1e-9));
+      return { amount: n, unit: product.packLabel || product.unit || null, viaPack: true };
     }
   }
   if (unit && UNIT_FACTOR[unit] != null) {
@@ -2188,6 +2190,7 @@ function normalizeProducts(arr) {
       unit: UNITS.includes(p.unit) ? p.unit : (typeof p.unit === "string" && p.unit.trim() ? p.unit.trim().slice(0, 8) : null),
       tags: Array.isArray(p.tags) ? [...new Set(p.tags.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean))] : [], // #37
       pack: normalizePack(p.pack), // #35: inhoud per verpakking (bijv. { amount: 500, unit: "g" } = 1 pot)
+      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-040: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
       ...(normalizeEan(p.ean) ? { ean: normalizeEan(p.ean) } : {}), // #48: EAN-barcode (OFF `code`)
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
@@ -2249,10 +2252,15 @@ const pidOfName = (catalog, name) => {
   const p = catalog.find((x) => productKey(x.name) === productKey(name));
   return p ? p.id : null;
 };
-// Eenheid van een ingrediënt: eigen unit wint; alleen bij ontbrekende key de product-standaard.
+// Eenheid van een ingrediënt: eigen unit wint; bij lege/ontbrekende unit de product-standaard, maar alléén
+// voor volume-eenheden (ml/cl/l/el/tl — ADR-040: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
+// telt de boodschappenlijst in gram, niet in pakken). Massa/verpakking-standaarden (g/pot/stuks, vaak
+// impliciet uit "200 g ui"-achtige invoer) worden niet overgenomen — "1 ui" blijft "1 Ui".
 function ingUnit(ing, p) {
   if (!ing || typeof ing !== "object") return "";
-  return ("unit" in ing ? ing.unit : p && p.unit) || "";
+  if (ing.unit) return ing.unit;
+  const pu = p && p.unit;
+  return pu && UNIT_GROUP.ml.includes(pu) ? pu : "";
 }
 // Weergavetekst van een ingrediënt: "5 paprika's", "1 blik kokosmelk", "200 g sperziebonen", "kokosmelk".
 function ingLabel(ing, prodById) {
@@ -2805,7 +2813,11 @@ module.exports.default = {
   "Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.": "Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.",
   "Dit verandert er als je samenvoegt:": "Dit verandert er als je samenvoegt:",
   "Eenheid (alleen converteerbare eenheden wijzigbaar)": "Eenheid (alleen converteerbare eenheden wijzigbaar)",
-  "Eenheid (standaard bij dit product)": "Eenheid (standaard bij dit product)",
+  "Standaard eenheid in recepten": "Standaard eenheid in recepten",
+  "Verpakkingseenheid (winkel)": "Verpakkingseenheid (winkel)",
+  "per gerecht": "per gerecht",
+  "per portie": "per portie",
+  "{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)": "{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)",
   "Eenheid van de inhoud": "Eenheid van de inhoud",
   "Eenheid van het product": "Eenheid van het product",
   "Eetpatroon": "Eetpatroon",
@@ -3263,7 +3275,11 @@ module.exports.default = {
   "Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.": "These links appear under “Deviation from the week plan” → takeaway meal. Stored locally only.",
   "Dit verandert er als je samenvoegt:": "This is what changes when you merge:",
   "Eenheid (alleen converteerbare eenheden wijzigbaar)": "Unit (only convertible units editable)",
-  "Eenheid (standaard bij dit product)": "Unit (default for this product)",
+  "Standaard eenheid in recepten": "Default unit in recipes",
+  "Verpakkingseenheid (winkel)": "Packaging unit (shop)",
+  "per gerecht": "per dish",
+  "per portie": "per portion",
+  "{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)": "{known} of {total} products · {knownG} of {totalG} g known (OFF)",
   "Eenheid van de inhoud": "Unit of the contents",
   "Eenheid van het product": "Unit of the product",
   "Eetpatroon": "Eating pattern",
@@ -3780,7 +3796,11 @@ module.exports.default = {
   "Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.": "Ces liens apparaissent sous « Écart par rapport au plan de la semaine » → repas à emporter. Enregistrés localement uniquement.",
   "Dit verandert er als je samenvoegt:": "Voici ce qui change lors de la fusion :",
   "Eenheid (alleen converteerbare eenheden wijzigbaar)": "Unité (seules les unités convertibles sont modifiables)",
-  "Eenheid (standaard bij dit product)": "Unité (par défaut pour ce produit)",
+  "Standaard eenheid in recepten": "Unité par défaut dans les recettes",
+  "Verpakkingseenheid (winkel)": "Unité d'emballage (magasin)",
+  "per gerecht": "par plat",
+  "per portie": "par portion",
+  "{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)": "{known} sur {total} produits · {knownG} sur {totalG} g connus (OFF)",
   "Eenheid van de inhoud": "Unité du contenu",
   "Eenheid van het product": "Unité du produit",
   "Eetpatroon": "Rythme alimentaire",
@@ -4297,7 +4317,11 @@ module.exports.default = {
   "Deze linkjes verschijnen bij “Afwijking van het weekplan” → afhaalmaaltijd. Alleen lokaal opgeslagen.": "Diese Links erscheinen unter „Abweichung vom Wochenplan“ → Abholessen. Nur lokal gespeichert.",
   "Dit verandert er als je samenvoegt:": "Das ändert sich beim Zusammenführen:",
   "Eenheid (alleen converteerbare eenheden wijzigbaar)": "Einheit (nur konvertierbare Einheiten änderbar)",
-  "Eenheid (standaard bij dit product)": "Einheit (Standard für dieses Produkt)",
+  "Standaard eenheid in recepten": "Standard-Einheit in Rezepten",
+  "Verpakkingseenheid (winkel)": "Verpackungseinheit (Geschäft)",
+  "per gerecht": "pro Gericht",
+  "per portie": "pro Portion",
+  "{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)": "{known} von {total} Produkten · {knownG} von {totalG} g bekannt (OFF)",
   "Eenheid van de inhoud": "Inhaltseinheit",
   "Eenheid van het product": "Produkteinheit",
   "Eetpatroon": "Essmuster",
@@ -5180,7 +5204,7 @@ function createSharedViews(ctx) {
     const p = products.find((x) => x.id === prodEdit.id);
     if (!p) return null;
     return (
-      /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 bg-stone-50 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Naam")), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "value": prodEdit.name, "onChange": (e) => setProdEdit({ ...prodEdit, name: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Categorie")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.cat, "onChange": (e) => setProdEdit({ ...prodEdit, cat: e.target.value }) }, shopCats.map((c) => (/*#__PURE__*/React.createElement("option", { "key": c, "value": c }, c))), prodEdit.cat !== "overig" && !shopCats.includes(prodEdit.cat) && /*#__PURE__*/React.createElement("option", { "value": prodEdit.cat }, prodEdit.cat), /*#__PURE__*/React.createElement("option", { "value": "overig" }, __t("overig"))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Eenheid (standaard bij dit product)")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.unit || "", "onChange": (e) => setProdEdit({ ...prodEdit, unit: e.target.value || null }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u))))), /*#__PURE__*/React.createElement("div", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Voorkeurssupermarkt")), /*#__PURE__*/React.createElement("div", { "className": "filterrow", "style": { marginTop: ".25rem" } }, /*#__PURE__*/React.createElement("button", { "className": `chip${!prodEdit.market ? " on" : ""}`, "onClick": () => setProdEdit({ ...prodEdit, market: null }) }, __t("geen")), markets.map((m) => (
+      /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 bg-stone-50 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Naam")), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "value": prodEdit.name, "onChange": (e) => setProdEdit({ ...prodEdit, name: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Categorie")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.cat, "onChange": (e) => setProdEdit({ ...prodEdit, cat: e.target.value }) }, shopCats.map((c) => (/*#__PURE__*/React.createElement("option", { "key": c, "value": c }, c))), prodEdit.cat !== "overig" && !shopCats.includes(prodEdit.cat) && /*#__PURE__*/React.createElement("option", { "value": prodEdit.cat }, prodEdit.cat), /*#__PURE__*/React.createElement("option", { "value": "overig" }, __t("overig"))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, t("Standaard eenheid in recepten")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.unit || "", "onChange": (e) => setProdEdit({ ...prodEdit, unit: e.target.value || null }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u))))), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, t("Verpakkingseenheid (winkel)")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.packLabel || "", "onChange": (e) => setProdEdit({ ...prodEdit, packLabel: e.target.value || null }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u)))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("div", { "className": "text-xs col-span-2" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Voorkeurssupermarkt")), /*#__PURE__*/React.createElement("div", { "className": "filterrow", "style": { marginTop: ".25rem" } }, /*#__PURE__*/React.createElement("button", { "className": `chip${!prodEdit.market ? " on" : ""}`, "onClick": () => setProdEdit({ ...prodEdit, market: null }) }, __t("geen")), markets.map((m) => (
                 /*#__PURE__*/React.createElement("button", { "key": m.key, "className": `chip${prodEdit.market === m.key ? " on" : ""}`, "onClick": () => setProdEdit({ ...prodEdit, market: m.key }) }, marketChip(m.key))
               ))))), /*#__PURE__*/React.createElement("div", { "className": "grid grid-cols-2 gap-2 mt-2" }, /*#__PURE__*/React.createElement("label", { "className": "text-xs relative" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Inhoud per verpakking")), infoBtn("pack", t("Per 1 {eenheid} = {inhoud} — de boodschappenlijst toont alleen hele verpakkingen.", { eenheid: prodEdit.unit || "verpakking", inhoud: `${prodEdit.packAmount || "…"} ${prodEdit.packUnit || "…"}` })), /*#__PURE__*/React.createElement("input", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm", "type": "number", "min": "0", "step": "any", "placeholder": __t("bijv. 500"), "value": prodEdit.packAmount || "", "onChange": (e) => setProdEdit({ ...prodEdit, packAmount: e.target.value }) })), /*#__PURE__*/React.createElement("label", { "className": "text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Eenheid van de inhoud")), /*#__PURE__*/React.createElement("select", { "className": "w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm text-stone-600", "value": prodEdit.packUnit || "", "onChange": (e) => setProdEdit({ ...prodEdit, packUnit: e.target.value }) }, /*#__PURE__*/React.createElement("option", { "value": "" }, "–"), UNITS.map((u) => (/*#__PURE__*/React.createElement("option", { "key": u, "value": u }, u)))))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Timetag")), /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-1 mt-0.5" }, /*#__PURE__*/React.createElement("input", { "className": "w-20 border rounded-lg px-2 py-1.5 text-sm", "type": "number", "min": "0", "max": "365", "step": "1", "value": prodEdit.timetagDraft ?? "0", "title": __t("Minimum aantal dagen tussen twee gebruiken van dit product in het weekmenu (0 = geen timetag, max 365)"), "onChange": (e) => setProdEdit({ ...prodEdit, timetagDraft: e.target.value }) }), /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("dagen")))), /*#__PURE__*/React.createElement("div", { "className": "mt-2 text-xs" }, /*#__PURE__*/React.createElement("span", { "className": "text-stone-500" }, __t("Tags")), /*#__PURE__*/React.createElement("span", { "className": "chip ml-1", "title": __t("Categorie van dit product") }, prodEdit.cat), /*#__PURE__*/React.createElement("div", { "className": "flex flex-wrap gap-1 mt-0.5" }, (prodEdit.tags || []).map((tg) => (
               /*#__PURE__*/React.createElement("button", { "key": tg, "type": "button", "className": "tag", "title": __t("Tag verwijderen"), "onClick": () => removeProdTag(tg) }, tg)
@@ -5632,16 +5656,18 @@ const __imp1 = require("../domain/catalog.js");
 const { ingLabel } = __imp1;
 const __imp2 = require("../domain/dates.js");
 const { agoLabel, fmtDay } = __imp2;
-const __imp3 = require("../domain/recipes.js");
-const { TIME_CATS } = __imp3;
-const __imp4 = require("../i18n/index.js");
-const { t } = __imp4;
-const __imp5 = require("./labels.js");
-const { CAT_LABEL, CAT_STYLE, TIME_LABEL, timeLabelCap } = __imp5;
+const __imp3 = require("../domain/nutrition.js");
+const { NUTRI_KEYS, NUTRI_LABELS, dishNutrition } = __imp3;
+const __imp4 = require("../domain/recipes.js");
+const { TIME_CATS } = __imp4;
+const __imp5 = require("../i18n/index.js");
+const { t } = __imp5;
+const __imp6 = require("./labels.js");
+const { CAT_LABEL, CAT_STYLE, TIME_LABEL, timeLabelCap } = __imp6;
 
 function createRecipesTab(ctx) {
   const { renderProductCard, renderIngRow, renderNewIngRow } = createSharedViews(ctx);
-  const { activeMenuIds, addNewTag, addRecipe, addRecipeTag, addRecipeToWeek, addSheetOpen, allTags, byId, byLastEaten, clearRecipeFilters, curWeekKeys, curWeekLabel, daySheetRecipe, days, deleteRecipe, dishImgs, editRecipe, ensureDishFoto, exportRecipes, filterSheetOpen, filteredRecipes, hasRecipeFilters, importRecipes, ingFilter, ingQ, lastEaten, menuByDate, newRecipe, openProdCard, openRecipe, pickDishFoto, prodById, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeDishFoto, removeRecipeTag, resetRecipes, rq, setAddSheetOpen, setDaySheetRecipe, setEditRecipe, setFilterSheetOpen, setIngFilter, setNewRecipe, setOpenRecipe, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setSortMenuOpen, setTagDraft, setTimeFilter, showFlatList, sortLast, sortMenuOpen, tagDraft, tagFilters, timeFilter, todayKey, toggleTagFilter, topTags, updateRecipe, weekToast } = ctx;
+  const { activeMenuIds, addNewTag, addRecipe, addRecipeTag, addRecipeToWeek, addSheetOpen, allTags, byId, byLastEaten, clearRecipeFilters, curWeekKeys, curWeekLabel, daySheetRecipe, days, deleteRecipe, dishImgs, editRecipe, ensureDishFoto, exportRecipes, filterSheetOpen, filteredRecipes, hasRecipeFilters, importRecipes, ingFilter, ingQ, lastEaten, menuByDate, newRecipe, nutriView, openProdCard, openRecipe, pickDishFoto, prodById, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeDishFoto, removeRecipeTag, resetRecipes, rq, setAddSheetOpen, setDaySheetRecipe, setEditRecipe, setFilterSheetOpen, setIngFilter, setNewRecipe, setNutriView, setOpenRecipe, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setSortMenuOpen, setTagDraft, setTimeFilter, settings, showFlatList, sortLast, sortMenuOpen, tagDraft, tagFilters, timeFilter, todayKey, toggleTagFilter, topTags, updateRecipe, weekToast } = ctx;
 
   const renderRecipeRow = (r) => {
     const inMenu = activeMenuIds.includes(r.id);
@@ -5686,7 +5712,20 @@ function createRecipesTab(ctx) {
                 /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": r.name, "style": { width: "96px", height: "96px", borderRadius: "0.75rem", objectFit: "cover" } })
               ) : (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => pickDishFoto(r.id) }, __t("📷 Foto toevoegen"))
-              )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"))
+              )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"), (() => {
+              // ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
+              const dn = dishNutrition(r, prodById, settings.householdSize);
+              if (!dn || dn.knownCount === 0) return null;
+              const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
+              const segBtn = (mode, label) => (
+                /*#__PURE__*/React.createElement("button", { "type": "button", "className": nutriView === mode ? "on" : "", "style": { padding: ".25rem .5rem", fontSize: ".65rem" }, "onClick": () => setNutriView(mode) }, label)
+              );
+              return (
+                /*#__PURE__*/React.createElement("div", { "className": "mt-3 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-xs font-semibold text-stone-700" }, t("Voedingswaarden")), /*#__PURE__*/React.createElement("div", { "className": "segl ml-auto" }, segBtn("dish", t("per gerecht")), segBtn("portion", t("per portie")), segBtn("per100", t("per 100 g")))), /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, NUTRI_KEYS.map((k) => (
+                      /*#__PURE__*/React.createElement("div", { "key": k, "className": "flex items-center py-1 border-b border-stone-100 text-xs" }, /*#__PURE__*/React.createElement("span", null, t(NUTRI_LABELS[k])), /*#__PURE__*/React.createElement("span", { "className": "ml-auto font-semibold" }, view[k] == null ? "–" : `${String(view[k]).replace(".", ",")}${k === "energyKcal" ? " kcal" : " g"}`))
+                    ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, t("{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)", { known: dn.knownCount, total: dn.totalCount, knownG: dn.knownGrams, totalG: dn.totalGrams })))
+              );
+            })())
         ), isEdit && (
           /*#__PURE__*/React.createElement("div", { "className": "px-3 pb-3 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "mt-3" }, dishImgs[r.id] ? (
                 /*#__PURE__*/React.createElement("span", { "className": "relative inline-block" }, /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": r.name, "style": { width: "96px", height: "96px", borderRadius: "0.75rem", objectFit: "cover", display: "block" } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "title": __t("Foto vervangen"), "onClick": () => pickDishFoto(r.id), "style": { position: "absolute", left: "50%", bottom: "6px", transform: "translateX(-50%)", background: "rgba(255,255,255,.92)" } }, __t("📷 Vervangen")), /*#__PURE__*/React.createElement("button", { "type": "button", "title": __t("Foto verwijderen"), "onClick": () => removeDishFoto(r.id), "style": { position: "absolute", top: "4px", right: "4px", width: "1.25rem", height: "1.25rem", borderRadius: "9999px", border: "none", background: "rgba(0,0,0,.45)", color: "#fff", fontSize: ".6rem", lineHeight: 1 } }, "✕"))
@@ -5771,6 +5810,90 @@ function createRecipesTab(ctx) {
 }
 
 exports.createRecipesTab = createRecipesTab;
+},
+"src/domain/nutrition.js": function (module, exports, require) {
+// Voedingswaarden per gerecht (ADR-040): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
+// Volume-eenheden (el/tl/ml/cl/dl/l) gelden met dichtheid 1 g/ml. Alleen producten met gecachete
+// OFF-waarden (nutrition.per100 via EAN-koppeling, ADR-024) tellen mee; de teller "x van y bekend"
+// maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.
+const __imp0 = require("./catalog.js");
+const { UNIT_FACTOR } = __imp0;
+
+const NUTRI_KEYS = ["energyKcal", "fat", "carbs", "protein", "salt"];
+const NUTRI_LABELS = { energyKcal: "Energie", fat: "Vet", carbs: "Koolhydraten", protein: "Eiwitten", salt: "Zout" };
+
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// Grammen van een ingrediënt-rij (amount × UNIT_FACTOR[unit]); null als niet converteerbaar (geen aantal,
+// geen eenheid, of eenheid zonder factor zoals blik/pak/stuks).
+function ingredientGrams(ing, prodById) {
+  if (!ing || typeof ing !== "object") return null;
+  const p = ing.pid && prodById ? prodById[ing.pid] : null;
+  const unit = ing.unit || (p && p.unit) || "";
+  const a = Number(ing.amount);
+  if (!Number.isFinite(a) || a <= 0 || !unit || UNIT_FACTOR[unit] == null) return null;
+  return a * UNIT_FACTOR[unit];
+}
+
+// Totale voedingswaarden van een recept.
+// Retourneert { perDish, perPortion, per100, knownCount, totalCount, knownGrams, totalGrams }.
+// perPortion = perDish / eaters (null bij eaters <= 0); per100 = per 100 g van het bekende gewicht.
+function dishNutrition(recipe, prodById, eaters) {
+  const ings = ((recipe && recipe.ingredients) || []).filter(Boolean);
+  const seenGroups = new Set();
+  const rows = [];
+  for (const ing of ings) {
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    if (g) {
+      if (seenGroups.has(g)) continue;
+      seenGroups.add(g);
+    }
+    rows.push(ing);
+  }
+  const perDish = {};
+  NUTRI_KEYS.forEach((k) => { perDish[k] = 0; });
+  let knownCount = 0;
+  let totalCount = 0;
+  let knownGrams = 0;
+  let totalGrams = 0;
+  for (const ing of rows) {
+    const g = ingredientGrams(ing, prodById);
+    if (g == null) continue;
+    totalCount += 1;
+    totalGrams += g;
+    const p = typeof ing === "object" && ing && ing.pid && prodById ? prodById[ing.pid] : null;
+    const n = p && p.nutrition && p.nutrition.per100 ? p.nutrition.per100 : null;
+    if (!n) continue;
+    knownCount += 1;
+    knownGrams += g;
+    NUTRI_KEYS.forEach((k) => {
+      const v = Number(n[k]);
+      if (Number.isFinite(v)) perDish[k] += (v * g) / 100;
+    });
+  }
+  const perPortion = {};
+  const per100 = {};
+  const e = Number(eaters);
+  NUTRI_KEYS.forEach((k) => {
+    perDish[k] = round2(perDish[k]);
+    perPortion[k] = Number.isFinite(e) && e > 0 ? round2(perDish[k] / e) : null;
+    per100[k] = knownGrams > 0 ? round2((perDish[k] / knownGrams) * 100) : null;
+  });
+  return {
+    perDish,
+    perPortion,
+    per100,
+    knownCount,
+    totalCount,
+    knownGrams: Math.round(knownGrams),
+    totalGrams: Math.round(totalGrams),
+  };
+}
+
+exports.NUTRI_KEYS = NUTRI_KEYS;
+exports.NUTRI_LABELS = NUTRI_LABELS;
+exports.ingredientGrams = ingredientGrams;
+exports.dishNutrition = dishNutrition;
 },
 "src/ui/stockTab.jsx": function (module, exports, require) {
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
@@ -5909,10 +6032,12 @@ function createShoppingTab(ctx) {
                       /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard(r.key, r.pid) }, r.label)
                     ) : (
                       r.label
-                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), r.orWarn && /*#__PURE__*/React.createElement("span", { "className": "warn", "title": t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst") }, "❗"), showDate && r.dayKeys.map((dk, i) => (
-                      /*#__PURE__*/React.createElement("span", { "key": dk, "className": `datechip${i === r.dayKeys.length - 1 ? " last" : ""}` }, `${dayShortOf(dk)} ${fmtDay(dk)}`)
-                    ))), r.mkt && (
-                    /*#__PURE__*/React.createElement("span", { "className": "ml-auto chip mkt", "title": __t("Winkelvoorkeur: dit artikel wordt daar gehaald") }, marketChip(r.mkt))
+                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), r.orWarn && /*#__PURE__*/React.createElement("span", { "className": "warn", "title": t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst") }, "❗")), (showDate || r.packTag) && ( // ADR-040: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
+                    /*#__PURE__*/React.createElement("span", { "className": "ml-auto flex items-center gap-1 shrink-0" }, r.packTag && /*#__PURE__*/React.createElement("span", { "className": "datechip" }, r.packTag), showDate && r.dayKeys.map((dk, i) => (
+                        /*#__PURE__*/React.createElement("span", { "key": dk, "className": `datechip${i === r.dayKeys.length - 1 ? " last" : ""}` }, `${dayShortOf(dk)} ${fmtDay(dk)}`)
+                      )))
+                  ), r.mkt && (
+                    /*#__PURE__*/React.createElement("span", { "className": `chip mkt${(showDate || r.packTag) ? "" : " ml-auto"}`, "title": __t("Winkelvoorkeur: dit artikel wordt daar gehaald") }, marketChip(r.mkt))
                   ), r.src === "extra" && keys.length === 1 && (
                     /*#__PURE__*/React.createElement("button", { "onClick": () => setExtraItems(extraItems.filter((x) => x.name !== r.name)), "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Artikel verwijderen") }, "✕")
                   )), renderProductCard(r.key))
