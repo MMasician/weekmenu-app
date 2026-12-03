@@ -190,7 +190,7 @@ export function createShoppingTab(ctx) {
                     {r.note && <span className="text-stone-400">{` ${r.note}`}</span>}
                     {r.orWarn && <span className="warn" title={t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst")}>❗</span>}
                   </span>
-                  {(showDate || r.packTag) && ( // ADR-039: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
+                  {(showDate || r.packTag) && ( // ADR-040: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
                     <span className="ml-auto flex items-center gap-1 shrink-0">
                       {r.packTag && <span className="datechip">{r.packTag}</span>}
                       {showDate && r.dayKeys.map((dk, i) => (

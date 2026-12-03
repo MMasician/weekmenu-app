@@ -73,7 +73,7 @@ export function useAppStore() {
   const [recipeInfoOpen, setRecipeInfoOpen] = useState(false);
   const [recipeSort, setRecipeSort] = useState("naam"); // "naam" | "laatst" — sorteren op laatst gegeten (ADR-018), vluchtig
   const [sortMenuOpen, setSortMenuOpen] = useState(false); // sorteer-dropdown open (ADR-018)
-  const [nutriView, setNutriView] = useState("portion"); // ADR-039: weergave voedingswaarden in recept — "dish" | "portion" | "per100", vluchtig
+  const [nutriView, setNutriView] = useState("portion"); // ADR-040: weergave voedingswaarden in recept — "dish" | "portion" | "per100", vluchtig
   const [tagDraft, setTagDraft] = useState(""); // tag-invoer bij het openstaande bewerkte recept
   const [daySheetRecipe, setDaySheetRecipe] = useState(null); // recept waarvoor de dagkiezer (deze week) open is
   const [weekToast, setWeekToast] = useState(""); // melding na toevoegen aan het weekmenu
@@ -724,7 +724,7 @@ export function useAppStore() {
     if (!p) return;
     if (p.ean) void ensureProdFoto(p.ean); // #48: OFF-foto uit de lokale cache laden
     setOpenProd(openProd === rowKey ? null : rowKey);
-    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, packLabel: p.packLabel || "", tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58, ADR-039: packLabel = verpakkingseenheid (winkel)
+    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, packLabel: p.packLabel || "", tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58, ADR-040: packLabel = verpakkingseenheid (winkel)
   }
   function saveProductEdit() {
     if (!prodEdit) return;
@@ -1155,10 +1155,14 @@ export function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, have: Math.max(0, x.have + d) } : x)));
+    const x = stock[i], have = x ? Math.max(0, x.have + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
+    if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, want: Math.max(0, x.want + d) } : x)));
+    const x = stock[i], want = x ? Math.max(0, x.want + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
+    if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function addCat() {
     const c = newCat.trim().toLowerCase();
@@ -1844,7 +1848,7 @@ export function useAppStore() {
       const prod = pid ? prodById[pid] : null;
       const disp = parts[0].src === "noing" ? { amount, unit } : shopDisplayAmount(amount, unit, prod);
       const label = parts[0].src === "noing" ? parts[0].label : ingLabel({ pid, amount: disp.amount, unit: disp.unit, name }, prodById); // #43
-      // ADR-039: bij weergave in hele verpakking de inhoud als tag rechts (bijv. "225 g" bij "1 pot Rode curry")
+      // ADR-040: bij weergave in hele verpakking de inhoud als tag rechts (bijv. "225 g" bij "1 pot Rode curry")
       const packTag = prod && prod.pack && disp.viaPack ? `${prod.pack.amount} ${prod.pack.unit}` : null;
       return {
         ...(single || parts[0]),
@@ -1930,6 +1934,7 @@ export function useAppStore() {
         }
       });
     });
+    stockShort.forEach((s) => { checkedUpdates["stock-" + s.name] = false; }); // ADR-039: bij "Verwerk update" ook oude vinkjes van huidige tekorten vergeten
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }

@@ -98,7 +98,7 @@ function make(seed) {
   t.btnByText("Voorraadkast").props.onClick();
   h = t.html();
   check("#84: uitgeklapt toont producten ZONDER categorie eronder (#36/#84: geen 'categorie:', geen kale cat)", h.indexOf("Hagelslag") !== -1 && h.indexOf("broodbeleg") === -1 && h.indexOf("categorie:") === -1);
-  check("gewenste voorraad grijs erachter", h.indexOf("gewenst 1") !== -1);
+  check("ADR-039 read-only: geen 'gewenst n'-tekst in de rij", h.indexOf("gewenst 1") === -1);
   t.btnByText("Product toevoegen").props.onClick();
   const nameInput = t.inputByPlaceholder("Productnaam…");
   check("inline add-rij onderaan de productlijst met naamveld (autocomplete)", !!nameInput);
@@ -117,7 +117,7 @@ function make(seed) {
   const kProd = t.productsState().find((p) => p.name === "Kroepoek");
   check("nieuw product in de catalogus (cat 'overig')", !!kProd && kProd.cat === "overig");
   h = t.html();
-  check("#84: productrij toont GEEN categorie, wel gewenst 2", h.indexOf("Kroepoek") !== -1 && h.indexOf("gewenst 2") !== -1 && h.indexOf("categorie:") === -1);
+  check("#84/ADR-039: productrij toont GEEN categorie en GEEN 'gewenst n' in read-only", h.indexOf("Kroepoek") !== -1 && h.indexOf("gewenst 2") === -1 && h.indexOf("categorie:") === -1);
 
   // product-detail inline: klik op de productnaam -> kaart met naam/categorie/eenheid/winkel
   const kLink = t.findBtn((n) => n.props.className === "prodlink" && JSON.stringify(n.children || []).indexOf("Kroepoek") !== -1);
@@ -131,18 +131,18 @@ function make(seed) {
   const kProd2 = t.productsState().find((p) => p.name === "Kroepoek");
   check("categorie + winkel opgeslagen in het product", !!kProd2 && kProd2.cat === "(maaltijd)saus" && kProd2.market === "lidl");
   h = t.html();
-  check("#84: productrij toont GEEN categorie meer, wel winkel-chip", h.indexOf("Kroepoek") !== -1 && h.indexOf("(maaltijd)saus") === -1 && h.indexOf("categorie:") === -1 && h.indexOf("Lidl") !== -1);
+  check("#84/ADR-039: productrij toont GEEN categorie en GEEN winkel-chip (ook niet bij een tag)", h.indexOf("Kroepoek") !== -1 && h.indexOf("(maaltijd)saus") === -1 && h.indexOf("categorie:") === -1 && h.indexOf("chip mkt") === -1);
 
   // ---------- 4. Edit-modus (✏️): gewenste voorraad via stapper ----------
   t.btnByTitle("Gewenste hoeveelheden in deze locatie").props.onClick();
   h = t.html();
-  check("edit-modus: grijze 'gewenst'-tekst weg, want-stapper erin", h.indexOf("gewenst 2") === -1 && h.indexOf("Gewenste voorraad aanpassen") !== -1);
+  check("edit-modus: want-stapper erin, géén winkel-chip (ADR-039)", h.indexOf("Gewenste voorraad aanpassen") !== -1 && h.indexOf("chip mkt") === -1);
   const kRow = t.findRow("Kroepoek");
   const wantSpan = t.childIn(kRow, (n) => n && n.props && String(n.props.title || "") === "Gewenste voorraad aanpassen");
   wantSpan.children.find((c) => c && c.children && c.children[0] === "+").props.onClick();
   check("want via edit-stapper 2 -> 3", t.stockState().find((s) => s.name === "Kroepoek").want === 3);
   t.btnByTitle("Gewenste hoeveelheden niet meer").props.onClick();
-  check("edit-modus uit: 'gewenst 3' grijs terug", t.html().indexOf("gewenst 3") !== -1);
+  check("ADR-039 edit-modus uit: read-only toont geen 'gewenst 3' meer", t.html().indexOf("gewenst 3") === -1);
 
   // ---------- 5. Huidige voorraad aanpassen -> tekort; product altijd verwijderbaar ----------
   if (!t.findRow("Melk")) t.btnByText("Koelkast").props.onClick();
@@ -151,10 +151,13 @@ function make(seed) {
   haveSpan.children.find((c) => c && c.children && c.children[0] === "−").props.onClick(); // 2 -> 1
   const melk = t.stockState().find((s) => s.name === "Melk");
   check("have aanpasbaar via stepper (Melk 2 -> 1, tekort)", melk.have === 1 && melk.want === 2);
-  check("tekort niet meer als 'op lijst'-tag (ADR-038), wel oranje getal", t.html().indexOf("op lijst") === -1 && t.html().indexOf("text-orange-600") !== -1);
+  check("tekort niet als 'op lijst'-tag (ADR-038), getal met roze .tekort-klasse (ADR-039)", t.html().indexOf("op lijst") === -1 && t.html().indexOf("font-medium tekort") !== -1);
   const kRow2 = t.findRow("Kroepoek");
-  t.childIn(kRow2, (n) => n && n.type === "button" && n.props.title === "Product verwijderen").props.onClick();
-  check("product altijd verwijderbaar", !t.stockState().some((s) => s.name === "Kroepoek"));
+  check("ADR-039 read-only: géén ✕ verwijder-knop in de productrij", !t.childIn(kRow2, (n) => n && n.type === "button" && n.props.title === "Product verwijderen"));
+  t.btnByTitle("Gewenste hoeveelheden in deze locatie").props.onClick(); // edit-modus aan (eerste kaart = Voorraadkast, waar Kroepoek in zit)
+  const kRow3 = t.findRow("Kroepoek");
+  t.childIn(kRow3, (n) => n && n.type === "button" && n.props.title === "Product verwijderen").props.onClick();
+  check("ADR-039 edit-modus: product verwijderbaar via ✕", !t.stockState().some((s) => s.name === "Kroepoek"));
 
   // ---------- 6. Boodschappenlijst: platte lijst, categorie-volgorde, geen categorietekst ----------
   t.findTab("Boodschappen").props.onClick();

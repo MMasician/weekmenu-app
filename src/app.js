@@ -141,7 +141,7 @@ function useAppStore() {
   const [recipeInfoOpen, setRecipeInfoOpen] = useState(false);
   const [recipeSort, setRecipeSort] = useState("naam"); // "naam" | "laatst" — sorteren op laatst gegeten (ADR-018), vluchtig
   const [sortMenuOpen, setSortMenuOpen] = useState(false); // sorteer-dropdown open (ADR-018)
-  const [nutriView, setNutriView] = useState("portion"); // ADR-039: weergave voedingswaarden in recept — "dish" | "portion" | "per100", vluchtig
+  const [nutriView, setNutriView] = useState("portion"); // ADR-040: weergave voedingswaarden in recept — "dish" | "portion" | "per100", vluchtig
   const [tagDraft, setTagDraft] = useState(""); // tag-invoer bij het openstaande bewerkte recept
   const [daySheetRecipe, setDaySheetRecipe] = useState(null); // recept waarvoor de dagkiezer (deze week) open is
   const [weekToast, setWeekToast] = useState(""); // melding na toevoegen aan het weekmenu
@@ -792,7 +792,7 @@ function useAppStore() {
     if (!p) return;
     if (p.ean) void ensureProdFoto(p.ean); // #48: OFF-foto uit de lokale cache laden
     setOpenProd(openProd === rowKey ? null : rowKey);
-    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, packLabel: p.packLabel || "", tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58, ADR-039: packLabel = verpakkingseenheid (winkel)
+    setProdEdit({ id: p.id, name: p.name, cat: p.cat, market: p.market, unit: p.unit, packLabel: p.packLabel || "", tags: p.tags || [], tagDraft: "", packAmount: p.pack ? String(p.pack.amount).replace(".", ",") : "", packUnit: p.pack ? p.pack.unit : "", timetagDraft: p.timetag && p.timetag.days ? String(p.timetag.days) : "0" }); // #37/#35/#58, ADR-040: packLabel = verpakkingseenheid (winkel)
   }
   function saveProductEdit() {
     if (!prodEdit) return;
@@ -1223,10 +1223,14 @@ function useAppStore() {
     setStock(stock.filter((_, j) => j !== i));
   }
   function bumpHave(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, have: Math.max(0, x.have + d) } : x)));
+    const x = stock[i], have = x ? Math.max(0, x.have + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, have } : y)));
+    if (x && have < x.want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function bumpWant(i, d) {
-    setStock(stock.map((x, j) => (j === i ? { ...x, want: Math.max(0, x.want + d) } : x)));
+    const x = stock[i], want = x ? Math.max(0, x.want + d) : 0;
+    setStock(stock.map((y, j) => (j === i ? { ...y, want } : y)));
+    if (x && x.have < want) setChecked((c) => ({ ...c, ["stock-" + x.name]: false })); // ADR-039: (nieuw) tekort nooit voorgevinkt op de lijst
   }
   function addCat() {
     const c = newCat.trim().toLowerCase();
@@ -1912,7 +1916,7 @@ function useAppStore() {
       const prod = pid ? prodById[pid] : null;
       const disp = parts[0].src === "noing" ? { amount, unit } : shopDisplayAmount(amount, unit, prod);
       const label = parts[0].src === "noing" ? parts[0].label : ingLabel({ pid, amount: disp.amount, unit: disp.unit, name }, prodById); // #43
-      // ADR-039: bij weergave in hele verpakking de inhoud als tag rechts (bijv. "225 g" bij "1 pot Rode curry")
+      // ADR-040: bij weergave in hele verpakking de inhoud als tag rechts (bijv. "225 g" bij "1 pot Rode curry")
       const packTag = prod && prod.pack && disp.viaPack ? `${prod.pack.amount} ${prod.pack.unit}` : null;
       return {
         ...(single || parts[0]),
@@ -1998,6 +2002,7 @@ function useAppStore() {
         }
       });
     });
+    stockShort.forEach((s) => { checkedUpdates["stock-" + s.name] = false; }); // ADR-039: bij "Verwerk update" ook oude vinkjes van huidige tekorten vergeten
     if (Object.keys(haveUpdates).length) {
       setStock((st) => st.map((s) => (s.name in haveUpdates ? { ...s, have: haveUpdates[s.name] } : s)));
     }
@@ -2102,7 +2107,7 @@ function normalizePack(pack) {
 // #35: weergave op de boodschappenlijst in winkel-eenheid. Som in basiseenheid (g/ml, dichtheid 1 g/ml);
 // als het product een pack heeft -> hele verpakkingen (ceil, alleen hele verpakkingen haalbaar) in de
 // verpakkingseenheid (packLabel, bijv. "pot"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
-// ADR-039: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
+// ADR-040: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
 // alleen een lege of niet-converteerbare eenheid (pot/blik/stuks) telt als aantal verpakkingen.
 function shopDisplayAmount(amount, unit, product) {
   if (amount == null || !Number.isFinite(Number(amount))) return { amount: null, unit: unit || null };
@@ -2185,7 +2190,7 @@ function normalizeProducts(arr) {
       unit: UNITS.includes(p.unit) ? p.unit : (typeof p.unit === "string" && p.unit.trim() ? p.unit.trim().slice(0, 8) : null),
       tags: Array.isArray(p.tags) ? [...new Set(p.tags.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean))] : [], // #37
       pack: normalizePack(p.pack), // #35: inhoud per verpakking (bijv. { amount: 500, unit: "g" } = 1 pot)
-      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-039: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
+      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-040: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
       ...(normalizeEan(p.ean) ? { ean: normalizeEan(p.ean) } : {}), // #48: EAN-barcode (OFF `code`)
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
@@ -2248,7 +2253,7 @@ const pidOfName = (catalog, name) => {
   return p ? p.id : null;
 };
 // Eenheid van een ingrediënt: eigen unit wint; bij lege/ontbrekende unit de product-standaard, maar alléén
-// voor volume-eenheden (ml/cl/l/el/tl — ADR-039: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
+// voor volume-eenheden (ml/cl/l/el/tl — ADR-040: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
 // telt de boodschappenlijst in gram, niet in pakken). Massa/verpakking-standaarden (g/pot/stuks, vaak
 // impliciet uit "200 g ui"-achtige invoer) worden niet overgenomen — "1 ui" blijft "1 Ui".
 function ingUnit(ing, p) {
@@ -5708,7 +5713,7 @@ function createRecipesTab(ctx) {
               ) : (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => pickDishFoto(r.id) }, __t("📷 Foto toevoegen"))
               )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"), (() => {
-              // ADR-039: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
+              // ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
               const dn = dishNutrition(r, prodById, settings.householdSize);
               if (!dn || dn.knownCount === 0) return null;
               const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
@@ -5807,7 +5812,7 @@ function createRecipesTab(ctx) {
 exports.createRecipesTab = createRecipesTab;
 },
 "src/domain/nutrition.js": function (module, exports, require) {
-// Voedingswaarden per gerecht (ADR-039): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
+// Voedingswaarden per gerecht (ADR-040): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
 // Volume-eenheden (el/tl/ml/cl/dl/l) gelden met dichtheid 1 g/ml. Alleen producten met gecachete
 // OFF-waarden (nutrition.per100 via EAN-koppeling, ADR-024) tellen mee; de teller "x van y bekend"
 // maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.
@@ -5904,12 +5909,12 @@ const { t } = __imp3;
 
 function createStockTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, marketChip, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
+  const { addLocOpen, addLocation, addProdRow, addProductRow, bumpHave, bumpWant, deleteLocation, deleteProduct, editLoc, newLocName, newProdRow, openLocs, openProdCard, prodById, prodImgOf, prodRowSuggest, products, productsOf, setAddLocOpen, setAddProdRow, setEditLoc, setNewLocName, setNewProdRow, setProdRowSuggest, setStockInfoOpen, stockInfoOpen, stockLocations, toggleLoc } = ctx;
 
   const renderStockTab = () => (
     /*#__PURE__*/React.createElement("div", null, TitleBar({ title: t("Voorraad"), icons: [
         /*#__PURE__*/React.createElement("span", { "key": "info", "className": "relative" }, /*#__PURE__*/React.createElement("button", { "className": `iconbtn${stockInfoOpen ? " on" : ""}`, "title": __t("Hoe werkt de voorraad?"), "onClick": () => setStockInfoOpen((v) => !v) }, "ℹ️"), stockInfoOpen && (
-            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de voorraad?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.")), /*#__PURE__*/React.createElement("li", null, __t("Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).")), /*#__PURE__*/React.createElement("li", null, __t("Per product stel je de huidige voorraad in met −/+; de gewenste voorraad staat grijs erachter (“gewenst n”). Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan.")), /*#__PURE__*/React.createElement("li", null, __t("Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.")), /*#__PURE__*/React.createElement("li", null, __t("De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel betekent: daar wordt het bij voorkeur gehaald; prijsvergelijking heeft dan geen zin."))))
+            /*#__PURE__*/React.createElement("div", { "className": "pop" }, /*#__PURE__*/React.createElement("b", null, __t("Hoe werkt de voorraad?")), /*#__PURE__*/React.createElement("ul", null, /*#__PURE__*/React.createElement("li", null, __t("Locaties (voorraadkast, koelkast…) zijn per huishouden: voeg toe met ＋ onderaan, verwijder met 🗑️ — pas als er geen producten meer aan hangen.")), /*#__PURE__*/React.createElement("li", null, __t("Klik op een locatie om de producten te zien; ＋ onderaan een locatie voegt een product toe (altijd te verwijderen met ✕).")), /*#__PURE__*/React.createElement("li", null, __t("Per product stel je de huidige voorraad in met −/+. Met ✏️ achter de locatie pas je de gewenste hoeveelheden aan (edit-modus).")), /*#__PURE__*/React.createElement("li", null, __t("Is de huidige voorraad lager dan gewenst? Dan staat het product automatisch op de boodschappenlijst.")), /*#__PURE__*/React.createElement("li", null, __t("De categorie zegt waar het product in de supermarkt ligt (bewerkbaar bij Boodschappen). Een getagde winkel (zichtbaar op de boodschappenlijst en in de product-kaart) betekent: daar wordt het bij voorkeur gehaald."))))
           )),
       ] }), stockLocations.map((loc) => {
         const items = productsOf(loc.id);
@@ -5920,18 +5925,15 @@ function createStockTab(ctx) {
               /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "divide-y divide-stone-100" }, items.map((s) => {
                     const tekort = s.have < s.want;
                     const sp = s.pid ? prodById[s.pid] : null;
-                    const mkt = (sp && sp.market) || s.market;
                     const pimg = prodImgOf(s.pid); // ADR-035: foto van het voorkeurproduct bij de naam
                     return (
                       /*#__PURE__*/React.createElement("div", { "key": s.i }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center gap-2 px-3 py-2 flex-wrap" }, /*#__PURE__*/React.createElement("span", { "className": "flex-1 min-w-0 text-sm flex items-center gap-1.5" }, pimg && /*#__PURE__*/React.createElement("img", { "src": pimg, "alt": "", "className": "w-6 h-6 rounded-md object-cover shrink-0" }), s.pid ? (
                             /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard("stock-" + s.i, s.pid) }, sp ? sp.name : s.name)
                           ) : (
                             s.name
-                          )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "text-orange-600" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing ? (
+                          )), /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Huidige voorraad") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": `w-6 text-center text-sm font-medium ${tekort ? "tekort" : "text-stone-700"}` }, s.have), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpHave(s.i, 1) }, "+")), editing && (
                           /*#__PURE__*/React.createElement("span", { "className": "flex items-center gap-1", "title": __t("Gewenste voorraad aanpassen") }, /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, -1) }, "−"), /*#__PURE__*/React.createElement("span", { "className": "w-6 text-center text-sm font-medium text-stone-700" }, s.want), /*#__PURE__*/React.createElement("button", { "className": "w-7 h-7 rounded-lg bg-stone-100 font-bold text-stone-600", "onClick": () => bumpWant(s.i, 1) }, "+"))
-                        ) : (
-                          /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400 whitespace-nowrap" }, `gewenst ${s.want}`)
-                        ), mkt && /*#__PURE__*/React.createElement("span", { "className": "chip mkt", "title": __t("Winkelvoorkeur") }, marketChip(mkt)), /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")), renderProductCard("stock-" + s.i))
+                        ), editing && /*#__PURE__*/React.createElement("button", { "className": "text-stone-300 hover:text-red-500 text-sm", "title": __t("Product verwijderen"), "onClick": () => deleteProduct(s.i) }, "✕")), renderProductCard("stock-" + s.i))
                     );
                   }), items.length === 0 && (
                     /*#__PURE__*/React.createElement("div", { "className": "px-3 py-3 text-sm text-stone-400 text-center" }, __t("Nog geen producten in deze locatie."))
@@ -6030,7 +6032,7 @@ function createShoppingTab(ctx) {
                       /*#__PURE__*/React.createElement("button", { "type": "button", "className": "prodlink", "onClick": () => openProdCard(r.key, r.pid) }, r.label)
                     ) : (
                       r.label
-                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), r.orWarn && /*#__PURE__*/React.createElement("span", { "className": "warn", "title": t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst") }, "❗")), (showDate || r.packTag) && ( // ADR-039: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
+                    ), r.note && /*#__PURE__*/React.createElement("span", { "className": "text-stone-400" }, ` ${r.note}`), r.orWarn && /*#__PURE__*/React.createElement("span", { "className": "warn", "title": t("Nog geen keuze gemaakt in het weekmenu — alle opties staan in de lijst") }, "❗")), (showDate || r.packTag) && ( // ADR-040: datum-tags en verpakkingsinhoud (bijv. "225 g") rechts uitgelijnd
                     /*#__PURE__*/React.createElement("span", { "className": "ml-auto flex items-center gap-1 shrink-0" }, r.packTag && /*#__PURE__*/React.createElement("span", { "className": "datechip" }, r.packTag), showDate && r.dayKeys.map((dk, i) => (
                         /*#__PURE__*/React.createElement("span", { "key": dk, "className": `datechip${i === r.dayKeys.length - 1 ? " last" : ""}` }, `${dayShortOf(dk)} ${fmtDay(dk)}`)
                       )))

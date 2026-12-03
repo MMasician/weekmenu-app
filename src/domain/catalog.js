@@ -81,7 +81,7 @@ export function normalizePack(pack) {
 // #35: weergave op de boodschappenlijst in winkel-eenheid. Som in basiseenheid (g/ml, dichtheid 1 g/ml);
 // als het product een pack heeft -> hele verpakkingen (ceil, alleen hele verpakkingen haalbaar) in de
 // verpakkingseenheid (packLabel, bijv. "pot"); anders g/kg/ml/l met min. 100 g/ml (afronden omhoog). Nooit el/tl.
-// ADR-039: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
+// ADR-040: een converteerbare eenheid (g/kg/ml/cl/l/el/tl) wordt altijd als gram/ml gesommeerd (3 el = 45 g);
 // alleen een lege of niet-converteerbare eenheid (pot/blik/stuks) telt als aantal verpakkingen.
 export function shopDisplayAmount(amount, unit, product) {
   if (amount == null || !Number.isFinite(Number(amount))) return { amount: null, unit: unit || null };
@@ -164,7 +164,7 @@ export function normalizeProducts(arr) {
       unit: UNITS.includes(p.unit) ? p.unit : (typeof p.unit === "string" && p.unit.trim() ? p.unit.trim().slice(0, 8) : null),
       tags: Array.isArray(p.tags) ? [...new Set(p.tags.map((t) => String(t || "").trim().toLowerCase()).filter(Boolean))] : [], // #37
       pack: normalizePack(p.pack), // #35: inhoud per verpakking (bijv. { amount: 500, unit: "g" } = 1 pot)
-      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-039: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
+      packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-040: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
       ...(normalizeEan(p.ean) ? { ean: normalizeEan(p.ean) } : {}), // #48: EAN-barcode (OFF `code`)
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
@@ -227,7 +227,7 @@ export const pidOfName = (catalog, name) => {
   return p ? p.id : null;
 };
 // Eenheid van een ingrediënt: eigen unit wint; bij lege/ontbrekende unit de product-standaard, maar alléén
-// voor volume-eenheden (ml/cl/l/el/tl — ADR-039: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
+// voor volume-eenheden (ml/cl/l/el/tl — ADR-040: dan toont readonly "3 el Rode curry" i.p.v. "3 Rode curry's" en
 // telt de boodschappenlijst in gram, niet in pakken). Massa/verpakking-standaarden (g/pot/stuks, vaak
 // impliciet uit "200 g ui"-achtige invoer) worden niet overgenomen — "1 ui" blijft "1 Ui".
 export function ingUnit(ing, p) {

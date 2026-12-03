@@ -1,4 +1,4 @@
-// Functionele tests voor ADR-039: voedingswaarden per gerecht in de recepten-tab (readonly, onder de
+// Functionele tests voor ADR-040: voedingswaarden per gerecht in de recepten-tab (readonly, onder de
 // bereiding), eenheid-fallback naar de product-standaard (alleen volume-eenheden), boodschappenlijst in
 // hele verpakkingen met inhoud-tag rechts, en de product-kaart met aparte velden voor recept- en
 // verpakkingseenheid.
@@ -72,7 +72,7 @@ const seed = {
   check("rij 'Test curry' klikbaar", !!row);
   row.props.onClick();
   h = t.html();
-  check("ADR-039: lege eenheid erft product-standaard (volume) -> chip '3 el Rode curry'", h.indexOf("3 el Rode curry") !== -1 && h.indexOf("3 Rode curry&#x27;s") === -1 && h.indexOf("3 Rode curry's") === -1);
+  check("ADR-040: lege eenheid erft product-standaard (volume) -> chip '3 el Rode curry'", h.indexOf("3 el Rode curry") !== -1 && h.indexOf("3 Rode curry&#x27;s") === -1 && h.indexOf("3 Rode curry's") === -1);
   check("massa-standaard (g) wordt NIET overgenomen -> '200 g Ui' blijft, geen fallback bij '1 ui'", h.indexOf("200 g Ui") !== -1);
 
   check("voedingswaardenblok onder bereiding: titel + segmented per gerecht/per portie/per 100 g", h.indexOf("Voedingswaarden") !== -1 && h.indexOf("per gerecht") !== -1 && h.indexOf("per portie") !== -1 && h.indexOf("per 100 g") !== -1);
@@ -105,7 +105,7 @@ const seed = {
   const t = make(seed);
   t.findTab("Boodschappen").props.onClick();
   const h = t.html();
-  check("ADR-039: 3 el (= 45 g) -> '1 pot Rode curry' (packLabel), niet 3 potten", h.indexOf("1 pot Rode curry") !== -1 && h.indexOf("3 pot") === -1);
+  check("ADR-040: 3 el (= 45 g) -> '1 pot Rode curry' (packLabel), niet 3 potten", h.indexOf("1 pot Rode curry") !== -1 && h.indexOf("3 pot") === -1);
   check("verpakkingsinhoud als tag: '225 g'", h.indexOf("225 g") !== -1);
   check("rijst zonder pack -> gram: '200 g Rijst'", h.indexOf("200 g Rijst") !== -1);
   check("groente krijgt datum-tag rechts (datechip in ml-auto container)", /ml-auto[^"]*"[^>]*>[\s\S]{0,200}datechip/.test(h) || h.indexOf("datechip") !== -1);

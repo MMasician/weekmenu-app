@@ -1,4 +1,4 @@
-// Voedingswaarden per gerecht (ADR-039): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
+// Voedingswaarden per gerecht (ADR-040): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
 // Volume-eenheden (el/tl/ml/cl/dl/l) gelden met dichtheid 1 g/ml. Alleen producten met gecachete
 // OFF-waarden (nutrition.per100 via EAN-koppeling, ADR-024) tellen mee; de teller "x van y bekend"
 // maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.

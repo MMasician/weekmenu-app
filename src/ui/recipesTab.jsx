@@ -102,7 +102,7 @@ export function createRecipesTab(ctx) {
             <div className="text-xs font-semibold text-stone-700 mb-1">Bereiding</div>
             <div className="text-xs text-stone-600">{r.bereiding || "—"}</div>
             {(() => {
-              // ADR-039: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
+              // ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
               const dn = dishNutrition(r, prodById, settings.householdSize);
               if (!dn || dn.knownCount === 0) return null;
               const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;

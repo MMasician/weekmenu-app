@@ -1,6 +1,6 @@
 # UX-voorstel: voedingswaarden per gerecht + fix eenheid-weergave (issue-ronde november 2026)
 
-**Status: goedgekeurd per scherm (ronde 1 t/m 3) — geïmplementeerd in PR #109 (ADR-039).**
+**Status: goedgekeurd per scherm (ronde 1 t/m 3) — geïmplementeerd in PR #109 (ADR-040).**
 
 Akkoorden: scherm 1 = B2 zoals `r3-01` (segmented zonder eters-aantal, footer alleen de teller incl. gewicht-dekking); scherm 2 = A (alleen volume-fallback, geen conversietekst); scherm 3 = r2-05 zoals `r3-02` (alle tags rechts, < 100 g niet vermeld); scherm 4 = r2-06 (twee aparte velden, zonder notitie).
 
