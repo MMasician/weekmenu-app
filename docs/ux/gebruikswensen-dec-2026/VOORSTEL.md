@@ -1,0 +1,67 @@
+# UX-voorstel: gebruikswensen december 2026 (6 wensen, 5 schermen)
+
+**Status: VOORSTEL — wacht op keuze per scherm van de opdrachtgever.**
+
+Zes wensen, gerubriceerd in een efficiënte volgorde (UI-schermen eerst; domeinslogica en tests er direct achteraan in dezelfde PR-rondes):
+
+1. **Weekmenu-dagrij** — bij uitklappen van een gelockt gerecht mag de regel met de gerechtnaam niet verspringen (geen ruimte voor een foto die er "ineens" bij komt).
+2. **Gerechten wisselen tussen dagen** — drag-and-drop (long-press) van een gelockt gerecht naar een andere dag; bij loslaten wisselen de twee dagen van gerecht.
+3. **Afvinkstatus mee bij verplaatsen** — als gerechten verplaatst worden (wisselen via drag, of de cascade bij de 🪫-afwijking), blijven de vinkjes (`checked`-sleutels `<datum>-…`) aan het gerecht hangen. (Logica; feedback via toast, zie scherm 2.)
+4. **Voorraad: sublocaties** — binnen een locatie meerdere sublocaties (bijv. plank 1, plank 2); sublocatie optioneel (fruitmand heeft geen sublocaties); sublocatie én product toevoegen alleen in edit-modus van de locatie.
+5. **Voorraad: product verplaatsen** — in edit-modus een product verslepen in de lijst: invoegen vóór de doelregel (of onder een sublocatie-kop), of naar een andere (sub)locatie; auto-scroll als de sleep boven-/onderaan het scherm is.
+6. **EAN handmatig + voedingswaarden** — zelf een EAN kunnen invullen en vastzetten (ook zonder OFF-treffer) en zelf voedingswaarden kunnen invullen, ook later aanpasbaar. Knoppen naast het EAN-veld worden iconen: 🔍 opzoeken, 📷 scan, 💾 opslaan.
+
+Voorgestelde implementatievolgorde: scherm 1 → 2 (+3) → 4 → 5 → 6.
+
+Mock-data is generiek (geen household-context, ADR-010); gerenderd op 390×844 in de eigen huisstijl.
+
+---
+
+## Scherm 1 — Weekmenu-dagrij zonder verspringing (wens 1)
+
+- `01-weekmenu-dagrij-versie-A-geen-foto-in-rij.png` — **A**: geen thumbnail/placeholder in de dagrij; de foto staat alleen groot in het uitgeklapte detail. De gerechtnaam blijft exact staan (gemeten: alle invoervelden op x=72).
+- `02-weekmenu-dagrij-versie-B-foto-vast-rechts.png` — **B**: vaste 2.75rem-thumbnail links in de rij, áltijd gereserveerd (ook ingeklapt) — er verspringt dan nooit iets, maar de rij is wel altijd breder.
+
+**Open vraag:** A (minimaler, huidige ADR-038-lijn doorgetrokken) of B (foto altijd zichtbaar)?
+
+## Scherm 2 — Gerechten wisselen tussen dagen (wens 2 + 3)
+
+Beide versies tonen dezelfde feedback-toast na het wisselen: "✅ Ma ⇄ di gewisseld — afvinkstatus mee verplaatst" (wens 3: `checked`-sleutels wisselen mee met de dag; bij de 🪫-cascade schuiven ze al mee, zie ADR-012/#42).
+
+- `03-wisselen-versie-A-longpress-drag.png` — **A**: long-press (~500 ms) op een gelockte dagregel lift de kaart; doel-dag highlight; loslaten = wisselen. Pure drag-and-drop zoals gewenst.
+- `04-wisselen-versie-B-tik-verplaatsmodus.png` — **B**: tik op een gelockte dag → verplaatsmodus-banner; tik op doel-dag = wisselen. Minder precisie nodig op telefoon.
+
+**Open vraag:** A (long-press drag) of B (tik-modus)? Of A met B als fallback?
+
+## Scherm 3 — Voorraad: sublocaties binnen een locatie (wens 4)
+
+Beide versies: sublocatie optioneel (Fruitschaal blijft zonder), "＋ Sublocatie toevoegen" en "＋ Product toevoegen" alleen zichtbaar in edit-modus (✏️ actief).
+
+- `05-voorraad-sublocaties-versie-A-subsecties.png` — **A**: sublocaties als inklapbare subsecties binnen de locatiekaart (Plank 1 / Plank 2 / Zonder plank), producten gegroepeerd eronder.
+- `06-voorraad-sublocaties-versie-B-chips.png` — **B**: chip-rij bovenaan (Alles / Plank 1 / Plank 2 / ＋ plank) als filter; elke productregel toont een sublocatie-chip.
+
+**Open vraag:** A (subsecties) of B (chips)?
+
+## Scherm 4 — Voorraad: product verplaatsen in edit-modus (wens 5)
+
+Beide versies alleen actief in edit-modus; het gesleepte product wordt ingevoegd vóór de doelregel / onder de sublocatie-kop (nooit gewisseld); auto-scroll pijlen als de vinger boven-/onderaan het scherm is.
+
+- `07-product-verplaatsen-versie-A-insertielijn-autoscroll.png` — **A**: pure drag met insertielijn + auto-scroll boven/onder.
+- `08-product-verplaatsen-versie-B-dropzone-sublocatie.png` — **B**: idem, plus expliciete dropzone op een sublocatie-kop (loslaten daarop = verplaats naar die sublocatie).
+
+**Open vraag:** A of B?
+
+## Scherm 5 — EAN handmatig vastzetten + voedingswaarden (wens 6)
+
+Beide versies: knoppen naast het EAN-veld zijn iconen zonder tekst — 🔍 opzoeken (OFF), 📷 scan, 💾 EAN vastzetten zónder OFF. 💾 slaat het EAN op als "handmatig"; voedingswaarden per 100 g (energie/vet/koolhydraten/eiwitten/zout) invulbaar en later te wijzigen.
+
+- `09-ean-handmatig-versie-A-sheet-met-nutrition.png` — **A**: in het koppelen/zoeken-sheet klapt na 💾 direct een blok "Voedingswaarden (handmatig, per 100 g)" open met 5 velden.
+- `10-ean-handmatig-versie-B-productkaart-nutrition.png` — **B**: 💾 slaat op en sluit; de voedingswaarden bewerk je in de product-kaart in een sectie "Voedingswaarden (handmatig)" (chip ✍️ handmatig bij de EAN-chip), op elk moment aanpasbaar.
+
+**Open vraag:** A (alles in het sheet) of B (sheet kort, nutrition in product-kaart)?
+
+---
+
+## Na goedkeuring per scherm (zelfde PR, ronden)
+
+Per goedgekeurd scherm: `docs/SPECS.md` + nieuw ADR (`docs/adr/ADR-041+`), tests in `tools/test-*.cjs`, implementatie in `src/ui/*` + `src/state/store.js` + `src/domain/*`, `npm run build` (houd `src/app.js` synchroon), `npm run lint` + `npm run typecheck` + `npm test` groen, en in dezelfde PR de cache-bump (`CACHE_VERSION` in `sw.js` v44→v45 en `?v=45` op alle 4 plekken in `index.html`).
