@@ -115,7 +115,7 @@ function normalizeNutrition(n) {
   const pick = (obj) => {
     if (!obj || typeof obj !== "object") return null;
     const out = {};
-    ["energyKcal", "fat", "carbs", "protein", "salt"].forEach((k) => { const v = num(obj[k]); if (v != null) out[k] = v; });
+    ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"].forEach((k) => { const v = num(obj[k]); if (v != null) out[k] = v; }); // ADR-043: fiber (vezels) meenemen
     return Object.keys(out).length ? out : null;
   };
   const per100 = pick(n.per100);
@@ -166,6 +166,7 @@ export function normalizeProducts(arr) {
       pack: normalizePack(p.pack), // #35: inhoud per verpakking (bijv. { amount: 500, unit: "g" } = 1 pot)
       packLabel: UNITS.includes(p.packLabel) ? p.packLabel : null, // ADR-040: verpakkingseenheid in de winkel (bijv. "pot"); lijstweergave bij pack
       ...(normalizeEan(p.ean) ? { ean: normalizeEan(p.ean) } : {}), // #48: EAN-barcode (OFF `code`)
+      ...(p.eanManual === true ? { eanManual: true } : {}), // ADR-043: EAN handmatig ingevuld (geen OFF-koppeling)
       ...(typeof p.fullName === "string" && p.fullName.trim() ? { fullName: p.fullName.trim().slice(0, 160) } : {}), // #48: volledige productnaam via OFF
       ...(normalizeNutrition(p.nutrition) ? { nutrition: normalizeNutrition(p.nutrition) } : {}), // #48: voedingswaarden-cache (per 100 g / portie)
       ...(typeof p.offImageUrl === "string" && p.offImageUrl.startsWith(OFF_IMG_PREFIX) ? { offImageUrl: p.offImageUrl.slice(0, 300) } : {}), // #48: OFF-foto-URL (allowlist-prefix)

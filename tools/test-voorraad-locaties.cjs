@@ -99,6 +99,9 @@ function make(seed) {
   h = t.html();
   check("#84: uitgeklapt toont producten ZONDER categorie eronder (#36/#84: geen 'categorie:', geen kale cat)", h.indexOf("Hagelslag") !== -1 && h.indexOf("broodbeleg") === -1 && h.indexOf("categorie:") === -1);
   check("ADR-039 read-only: geen 'gewenst n'-tekst in de rij", h.indexOf("gewenst 1") === -1);
+  check("ADR-042: read-only toont géén 'Product toevoegen'-knop", !t.btnByText("Product toevoegen"));
+  t.btnByTitle("Gewenste hoeveelheden in deze locatie bewerken").props.onClick(); // edit-modus aan
+  check("ADR-042: edit-modus toont wel 'Product toevoegen' + 'Sublocatie toevoegen'", !!t.btnByText("Product toevoegen") && !!t.btnByText("Sublocatie toevoegen"));
   t.btnByText("Product toevoegen").props.onClick();
   const nameInput = t.inputByPlaceholder("Productnaam…");
   check("inline add-rij onderaan de productlijst met naamveld (autocomplete)", !!nameInput);
@@ -134,7 +137,7 @@ function make(seed) {
   check("#84/ADR-039: productrij toont GEEN categorie en GEEN winkel-chip (ook niet bij een tag)", h.indexOf("Kroepoek") !== -1 && h.indexOf("(maaltijd)saus") === -1 && h.indexOf("categorie:") === -1 && h.indexOf("chip mkt") === -1);
 
   // ---------- 4. Edit-modus (✏️): gewenste voorraad via stapper ----------
-  t.btnByTitle("Gewenste hoeveelheden in deze locatie").props.onClick();
+  if (t.html().indexOf("Gewenste voorraad aanpassen") === -1) t.btnByTitle("Gewenste hoeveelheden in deze locatie").props.onClick(); // ADR-042: al in edit-modus door product-toevoegen hierboven
   h = t.html();
   check("edit-modus: want-stapper erin, géén winkel-chip (ADR-039)", h.indexOf("Gewenste voorraad aanpassen") !== -1 && h.indexOf("chip mkt") === -1);
   const kRow = t.findRow("Kroepoek");

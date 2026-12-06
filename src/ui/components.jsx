@@ -218,6 +218,9 @@ export function createSharedViews(ctx) {
           {p.ean ? (
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">{t("EAN {ean}", { ean: p.ean })}</span>
+              {p.eanManual && (
+                <span className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full font-semibold">✍️ {t("handmatig ingevuld")}</span>
+              )}
               <button type="button" className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-3 py-1 rounded-full" onClick={() => openOffDetail(p.id)}>{t("Productgegevens")}</button>
             </div>
           ) : (
@@ -450,13 +453,15 @@ const OFF_NUTRI_ROWS = [
   ["energyKcal", "Energie"],
   ["fat", "Vet"],
   ["carbs", "Koolhydraten"],
+  ["fiber", "Vezels"], // ADR-043: vezels tussen koolhydraten en eiwitten
   ["protein", "Eiwitten"],
   ["salt", "Zout"],
 ];
+const NUTRI_EDIT_KEYS = ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"];
 const fmtNutri = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100).replace(".", ","));
 
 export function createOffSheets(ctx) {
-  const { offDetailFor, offDraft, offLinkFor, offLookup, offPick, offPromoteVariant, offRefresh, offRemoveVariant, offScan, offScanning, offSearch, offSearchMore, offUnlink, openOffLink, prodById, prodImgs, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
+  const { manualEanSave, manualNutri, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offPromoteVariant, offRefresh, offRemoveVariant, offScan, offScanning, offSearch, offSearchMore, offUnlink, openOffLink, prodById, prodImgs, saveManualNutri, setManualNutri, setOffDetailFor, setOffDraft, setOffLinkFor } = ctx;
   const linkProd = offLinkFor ? prodById[offLinkFor] : null;
   const detailProd = offDetailFor ? prodById[offDetailFor] : null;
   const detailImg = detailProd && detailProd.ean ? prodImgs[detailProd.ean] : null;
@@ -485,14 +490,56 @@ export function createOffSheets(ctx) {
                   onChange={(e) => setOffDraft((d) => ({ ...d, ean: e.target.value.replace(/[^\d]/g, ""), error: null }))}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void offLookup(offDraft.ean); } }}
                 />
-                {/* ADR-034: expliciete knop — EAN-lookup alleen op klik/Enter, niet per toetsaanslag */}
-                <button type="button" className="border rounded-lg px-3 text-sm whitespace-nowrap" disabled={offDraft.loading} onClick={() => void offLookup(offDraft.ean)}>
-                  {t("Opzoeken")}
+                {/* ADR-034/043: expliciete icoonknoppen — lookup alleen op klik/Enter; 💾 = EAN handmatig vastzetten (daarna voedingswaarden zelf invullen) */}
+                <button type="button" className="iconbtn" title={t("Opzoeken bij Open Food Facts")} disabled={offDraft.loading} onClick={() => void offLookup(offDraft.ean)}>
+                  🔍
                 </button>
-                <button type="button" className="border rounded-lg px-3 text-sm whitespace-nowrap" onClick={() => void offScan()} disabled={offScanning}>
-                  {offScanning ? t("Scannen…") : "📷 " + t("scan")}
+                <button type="button" className="iconbtn" title={t("Scan EAN")} onClick={() => void offScan()} disabled={offScanning}>
+                  {offScanning ? "…" : "📷"}
+                </button>
+                <button
+                  type="button"
+                  className={`iconbtn${manualNutri && manualNutri.pid === offLinkFor ? " on" : ""}`}
+                  title={t("EAN handmatig vastzetten + voedingswaarden invullen")}
+                  disabled={offDraft.loading}
+                  onClick={() => {
+                    if (manualEanSave(offLinkFor, offDraft.ean)) {
+                      setManualNutri({ pid: offLinkFor, values: {} });
+                    } else {
+                      setOffDraft((d) => ({ ...d, error: t("Geen geldige EAN (8, 12 of 13 cijfers).") }));
+                    }
+                  }}
+                >
+                  💾
                 </button>
               </div>
+              {manualNutri && manualNutri.pid === offLinkFor && (
+                <div className="mt-2">
+                  <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-semibold">✅ {t("EAN {ean} opgeslagen", { ean: prodById[offLinkFor] && prodById[offLinkFor].ean })} · ✍️ {t("handmatig")}</span>
+                  <div className="border border-stone-200 rounded-xl p-3 bg-stone-50 mt-2">
+                    <div className="text-xs font-semibold text-stone-700 mb-1">{t("Voedingswaarden per 100 g")}</div>
+                    {NUTRI_EDIT_KEYS.map((k) => (
+                      <div key={k} className="flex items-center gap-2 mt-1">
+                        <span className="flex-1 text-xs text-stone-600">{t(OFF_NUTRI_ROWS.find((r) => r[0] === k)[1])}</span>
+                        <input
+                          className="w-20 border rounded-lg px-2 py-1 text-xs text-right"
+                          inputMode="decimal"
+                          value={manualNutri.values[k] != null ? String(manualNutri.values[k]).replace(".", ",") : ""}
+                          onChange={(e) => setManualNutri((mn) => ({ pid: offLinkFor, values: { ...(mn && mn.pid === offLinkFor ? mn.values : {}), [k]: e.target.value } }))}
+                        />
+                        <span className="text-[10px] text-stone-400 w-7 shrink-0">{k === "energyKcal" ? "kcal" : "g"}</span>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="w-full mt-2 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                      onClick={() => saveManualNutri(offLinkFor, manualNutri.values)}
+                    >
+                      {t("Waarden opslaan")}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="text-xs text-stone-500 mt-3 mb-1">{t("of zoek op productnaam")}</div>
               <div className="flex gap-2">
                 <input
@@ -591,9 +638,12 @@ export function createOffSheets(ctx) {
                 )}
               </div>
               <div className="text-base font-bold leading-snug">{detailProd.fullName || detailProd.name}</div>
-              <div className="flex items-center gap-2 mb-3">
+              <div className="flex items-center gap-2 mb-3 flex-wrap">
                 <span className="chip">{t("voorkeur")}</span>
                 <span className="text-xs font-semibold text-emerald-700">{t("EAN {ean}", { ean: detailProd.ean })}</span>
+                {detailProd.eanManual && (
+                  <span className="text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded-full font-semibold">✍️ {t("handmatig ingevuld")}</span>
+                )}
               </div>
               {/* ADR-035: extra gekoppelde varianten (bv. per supermarkt); "hoofd" maakt een variant het voorkeurproduct */}
               {Array.isArray(detailProd.variants) && detailProd.variants.length > 0 && (
@@ -613,7 +663,34 @@ export function createOffSheets(ctx) {
                   </div>
                 </div>
               )}
-              {detailProd.nutrition ? (
+              {detailProd.eanManual ? (
+                // ADR-043: handmatige EAN — voedingswaarden hier (op elk moment) aanpasbaar
+                <div className="border border-stone-200 rounded-xl p-3 bg-stone-50">
+                  <div className="text-sm font-bold mb-1">{t("Voedingswaarden per 100 g")}</div>
+                  {NUTRI_EDIT_KEYS.map((k) => {
+                    const cur = manualNutri && manualNutri.pid === detailProd.id ? manualNutri.values : (detailProd.nutrition && detailProd.nutrition.per100) || {};
+                    return (
+                      <div key={k} className="flex items-center gap-2 mt-1">
+                        <span className="flex-1 text-xs text-stone-600">{t(OFF_NUTRI_ROWS.find((r) => r[0] === k)[1])}</span>
+                        <input
+                          className="w-20 border rounded-lg px-2 py-1 text-xs text-right"
+                          inputMode="decimal"
+                          value={cur[k] != null ? String(cur[k]).replace(".", ",") : ""}
+                          onChange={(e) => setManualNutri((mn) => ({ pid: detailProd.id, values: { ...(mn && mn.pid === detailProd.id ? mn.values : cur), [k]: e.target.value } }))}
+                        />
+                        <span className="text-[10px] text-stone-400 w-7 shrink-0">{k === "energyKcal" ? "kcal" : "g"}</span>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    className="w-full mt-2 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                    onClick={() => saveManualNutri(detailProd.id, manualNutri && manualNutri.pid === detailProd.id ? manualNutri.values : (detailProd.nutrition && detailProd.nutrition.per100) || {})}
+                  >
+                    {t("Waarden opslaan")}
+                  </button>
+                </div>
+              ) : detailProd.nutrition ? (
                 <div>
                   <div className="flex items-baseline mb-1">
                     <span className="text-sm font-bold">{t("Voedingswaarden")}</span>
@@ -640,7 +717,9 @@ export function createOffSheets(ctx) {
               {detailImg && (
                 <div className="text-[11px] font-semibold text-emerald-700 mt-2">{"● "}{t("uit lokale cache · offline beschikbaar · geen nieuwe API-call")}</div>
               )}
-              <button type="button" className="w-full bg-stone-800 text-white rounded-xl py-2.5 text-sm font-medium mt-3" onClick={() => void offRefresh(detailProd.id)}>{t("Waarden opnieuw ophalen")}</button>
+              {!detailProd.eanManual && (
+                <button type="button" className="w-full bg-stone-800 text-white rounded-xl py-2.5 text-sm font-medium mt-3" onClick={() => void offRefresh(detailProd.id)}>{t("Waarden opnieuw ophalen")}</button>
+              )}
               {/* ADR-035: extra variant koppelen (bv. per supermarkt) -> opent het koppelen/zoeken-sheet */}
               <button type="button" className="w-full border border-stone-300 rounded-xl py-2 text-sm font-medium mt-2" onClick={() => { setOffDetailFor(null); openOffLink(detailProd.id); }}>{t("Variant toevoegen / zoeken")}</button>
               <button type="button" className="w-full text-xs text-red-500 py-2" onClick={() => void offUnlink(detailProd.id)}>{t("Ontkoppelen")}</button>

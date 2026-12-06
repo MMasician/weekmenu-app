@@ -43,7 +43,12 @@ function loadApp(file, seed, now, extra) {
   const URL = { createObjectURL: () => "", revokeObjectURL: () => {} };
   const Blob = function () {};
   const FileReader = function () {};
-  const window = { confirm: () => true };
+  const window = { confirm: () => true, scrollBy: () => {}, innerHeight: 844 };
+  // ADR-041/042: long-press drag gebruikt real timers in de vm-sandbox
+  sandbox.setTimeout = setTimeout;
+  sandbox.clearTimeout = clearTimeout;
+  sandbox.setInterval = setInterval;
+  sandbox.clearInterval = clearInterval;
   // extra globals (bijv. fake indexedDB/canvas voor src/gerechtFotos.js) gaan de sandbox in
   // én overschrijven de wrapper-parameters (document/URL/...) als ze daar deel van uitmaken
   if (extra) Object.assign(sandbox, extra);

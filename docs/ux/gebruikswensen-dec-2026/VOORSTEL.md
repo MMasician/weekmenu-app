@@ -1,6 +1,6 @@
 # UX-voorstel: gebruikswensen december 2026 (6 wensen, 5 schermen)
 
-**Status: RONDE 1 — schermen 1–4 goedgekeurd (zie onder); scherm 5 in ronde 2 (extra mocks). Implementatie start na akkoord scherm 5.**
+**Status: ALLE SCHERMEN GOEDGEKEURD (ronde 1 + ronde 2) — geïmplementeerd in PR #110 (ADR-041/042/043, tests `tools/test-wensen-dec-2026.cjs`, cache v45).**
 
 Zes wensen, gerubriceerd in een efficiënte volgorde (UI-schermen eerst; domeinslogica en tests er direct achteraan in dezelfde PR-rondes):
 
@@ -68,7 +68,7 @@ Beide versies: knoppen naast het EAN-veld zijn iconen zonder tekst — 🔍 opzo
 - **Scherm 2: versie A (long-press drag) akkoord, zónder in-beeld beschrijving.** Er verandert niets aan de huidige visualisatie van het weekmenu-scherm; de enige nieuwe affordance is het slepen zelf (tijdens het slepen: kaart lift + doel-dag met gestippelde highlight en ⇄-badge — zie `r2-01-weekmenu-wisselen-dropzone-zonder-banner.png`). Geen banner, geen toast, geen undo (per ongeluk gewisseld = terugwisselen).
 - **Scherm 3: versie A (subsecties) akkoord.** De ✕ achteraan een sublocatie-rij ís het verwijdericoon voor de sublocatie (alleen zichtbaar in edit-modus, en pas als er geen producten in zitten). De nummers in "Plank 1 / Plank 2" zijn mock-voorbeelden — in de app kiest de gebruiker zelf de naam van een sublocatie.
 - **Scherm 4: versie B akkoord** (insertielijn + dropzone op sublocatie-kop + auto-scroll boven/onderaan tijdens slepen), alleen in edit-modus.
-- **Scherm 5: ronde 2** — extra mocks: `r2-02-ean-sheet-voor-opslaan.png` (iconen 🔍📷💾, geen nutrition-blok vóór opslaan), `r2-03-ean-sheet-na-opslaan-nutrition.png` (na 💾: chip "EAN opgeslagen · ✍️ handmatig" + 5 voedingswaarden-velden in het sheet), `r2-04-productgegevens-handmatige-ean.png` (Productgegevens-sheet bij handmatige EAN: waarden te allen tijde bewerkbaar). Eenmaal een EAN heeft (gekoppeld óf handmatig) → knop "Productgegevens" toont de gegevens.
+- **Scherm 5: ronde 2** — extra mocks: `r2-02-ean-sheet-voor-opslaan.png` (iconen 🔍📷💾, geen nutrition-blok vóór opslaan), `r2-03-ean-sheet-na-opslaan-nutrition.png` (na 💾: chip "EAN opgeslagen · ✍️ handmatig" + voedingswaarden-velden in het sheet), `r2-04-productgegevens-handmatige-ean.png` (Productgegevens-sheet bij handmatige EAN: waarden te allen tide bewerkbaar). Eenmaal een EAN heeft (gekoppeld óf handmatig) → knop "Productgegevens" toont de gegevens. **Ronde-2 feedback verwerkt**: géén uitlegtekst bij de 💾-knop, kopje alleen "Voedingswaarden per 100 g" (zonder Zusatz-tekst), knop "Waarden opslaan" (ook in Productgegevens), géén "Geen OFF-treffer"-tekst, en **vezels** als 6e veld tussen koolhydraten en eiwitten (ook uit OFF opgehaald).
 
 ## Na goedkeuring per scherm (zelfde PR, ronden)
 

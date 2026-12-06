@@ -309,7 +309,7 @@ async function main() {
     await tick(); await tick(); await tick();
     h = t.html();
     check('#48 UI: sheet EAN koppelen / zoeken met productnaam + categorie', h.indexOf('EAN koppelen / zoeken') !== -1 && h.indexOf('appelstroop') !== -1 && h.indexOf('broodbeleg') !== -1);
-    check('#48 UI: EAN-invoerveld + knop "Opzoeken" + scan-knop + zoekveld + knop "Zoeken" + categorie-select + bronvermelding', !!t.inputByPlaceholder('EAN invoeren') && !!t.btnByText('Opzoeken') && !!t.btnByText('scan') && !!t.btnByTitle('Zoek op productnaam bij Open Food Facts') && !!t.findNode((n) => n.type === 'select' && String(n.props.title || '') === 'Categorie-filter bij het ophalen') && h.indexOf('of zoek op productnaam') !== -1 && h.indexOf('Bron: Open Food Facts') !== -1 && h.indexOf('CC BY-SA 3.0') !== -1);
+    check('#48/#43 UI: EAN-invoerveld + icoonknoppen 🔍 Opzoeken / 📷 Scan EAN / 💾 handmatig + zoekveld + knop "Zoeken" + categorie-select + bronvermelding', !!t.inputByPlaceholder('EAN invoeren') && !!t.btnByTitle('Opzoeken bij Open Food Facts') && !!t.btnByTitle('Scan EAN') && !!t.btnByTitle('EAN handmatig vastzetten + voedingswaarden invullen') && !!t.btnByTitle('Zoek op productnaam bij Open Food Facts') && !!t.findNode((n) => n.type === 'select' && String(n.props.title || '') === 'Categorie-filter bij het ophalen') && h.indexOf('of zoek op productnaam') !== -1 && h.indexOf('Bron: Open Food Facts') !== -1 && h.indexOf('CC BY-SA 3.0') !== -1);
     check('#ADR-034 UI: bij openen géén fetch en geen resultaten (geen auto-zoek meer)', ff.calls.length === 0 && t.btnsByText('Kies').length === 0);
     // knop "Zoeken" start de zoekopdracht op de vooringevulde productnaam
     t.btnByTitle('Zoek op productnaam bij Open Food Facts').props.onClick();
@@ -320,7 +320,7 @@ async function main() {
     check('#48/#97 UI: zoekopdracht via knop gaat naar /cgi/search.pl (v1 cgi) met search_terms=appelstroop, page_size=20, no-store', callsAtOpen >= 1 && (() => { const p = urlParts(ff.calls[callsAtOpen - 1].url); const sp = new URL(ff.calls[callsAtOpen - 1].url).searchParams; return p.host === 'world.openfoodfacts.org' && p.path === '/cgi/search.pl' && p.q === 'appelstroop' && sp.get('page_size') === '20' && ff.calls[callsAtOpen - 1].cache === 'no-store'; })());
 
     // scan zonder BarcodeDetector -> fallback-melding (handmatige invoer)
-    t.btnByText('scan').props.onClick();
+    t.btnByTitle('Scan EAN').props.onClick();
     await tick();
     check('#48 UI: scan zonder ondersteuning -> melding "voer de EAN handmatig in"', t.html().indexOf('Scannen wordt niet ondersteund') !== -1);
 
