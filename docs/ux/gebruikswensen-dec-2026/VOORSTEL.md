@@ -1,6 +1,6 @@
 # UX-voorstel: gebruikswensen december 2026 (6 wensen, 5 schermen)
 
-**Status: VOORSTEL — wacht op keuze per scherm van de opdrachtgever.**
+**Status: RONDE 1 — schermen 1–4 goedgekeurd (zie onder); scherm 5 in ronde 2 (extra mocks). Implementatie start na akkoord scherm 5.**
 
 Zes wensen, gerubriceerd in een efficiënte volgorde (UI-schermen eerst; domeinslogica en tests er direct achteraan in dezelfde PR-rondes):
 
@@ -61,6 +61,14 @@ Beide versies: knoppen naast het EAN-veld zijn iconen zonder tekst — 🔍 opzo
 **Open vraag:** A (alles in het sheet) of B (sheet kort, nutrition in product-kaart)?
 
 ---
+
+## Ronde 1 — feedback opdrachtgever (2026-12-06)
+
+- **Scherm 1: versie A akkoord.** Tekstuele bevestiging (geen nieuwe mock nodig): de dagregels met gerechtnamen worden **in principe niet gewijzigd** — zelfde dagkolom, zelfde invoerveld, zelfde knoppen. De énige wijziging: bij het selecteren van een vastgezet (gelockt) gerecht klapt het detail open zónder dat de layout van de gerechtregel wijzigt (de inline 2.75rem-foto/placeholder in de rij vervalt; de grote foto blijft in het uitgeklapte detail). Gemeten in de mock: alle gerecht-invoervelden starten op x=72, ook bij uitgeklapt.
+- **Scherm 2: versie A (long-press drag) akkoord, zónder in-beeld beschrijving.** Er verandert niets aan de huidige visualisatie van het weekmenu-scherm; de enige nieuwe affordance is het slepen zelf (tijdens het slepen: kaart lift + doel-dag met gestippelde highlight en ⇄-badge — zie `r2-01-weekmenu-wisselen-dropzone-zonder-banner.png`). Geen banner, geen toast, geen undo (per ongeluk gewisseld = terugwisselen).
+- **Scherm 3: versie A (subsecties) akkoord.** De ✕ achteraan een sublocatie-rij ís het verwijdericoon voor de sublocatie (alleen zichtbaar in edit-modus, en pas als er geen producten in zitten). De nummers in "Plank 1 / Plank 2" zijn mock-voorbeelden — in de app kiest de gebruiker zelf de naam van een sublocatie.
+- **Scherm 4: versie B akkoord** (insertielijn + dropzone op sublocatie-kop + auto-scroll boven/onderaan tijdens slepen), alleen in edit-modus.
+- **Scherm 5: ronde 2** — extra mocks: `r2-02-ean-sheet-voor-opslaan.png` (iconen 🔍📷💾, geen nutrition-blok vóór opslaan), `r2-03-ean-sheet-na-opslaan-nutrition.png` (na 💾: chip "EAN opgeslagen · ✍️ handmatig" + 5 voedingswaarden-velden in het sheet), `r2-04-productgegevens-handmatige-ean.png` (Productgegevens-sheet bij handmatige EAN: waarden te allen tijde bewerkbaar). Eenmaal een EAN heeft (gekoppeld óf handmatig) → knop "Productgegevens" toont de gegevens.
 
 ## Na goedkeuring per scherm (zelfde PR, ronden)
 
