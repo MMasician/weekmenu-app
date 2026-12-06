@@ -96,6 +96,7 @@
     ['energyKcal', 'energy-kcal_100g', 'energy-kcal_serving'],
     ['fat', 'fat_100g', 'fat_serving'],
     ['carbs', 'carbohydrates_100g', 'carbohydrates_serving'],
+    ['fiber', 'fiber_100g', 'fiber_serving'], // ADR-043: vezels ook ophalen uit OFF
     ['protein', 'proteins_100g', 'proteins_serving'],
     ['salt', 'salt_100g', 'salt_serving'],
   ];

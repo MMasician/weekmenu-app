@@ -99,7 +99,7 @@ const baseSeed = () => ({
     if (n && n.type === "button" && n.props.title === "Foto toevoegen" && n.props.style && n.props.style.width === "2.75rem") thumbOpen.push(n);
     if (n && n.type === "img" && n.props.style && n.props.style.maxHeight === "140px") bigImg.push(n);
   });
-  check("weekmenu: uitgeklapt (gelockt) toont wel het foto-blok in de rij/detail", thumbOpen.length === 1 || bigImg.length >= 1);
+  check("weekmenu: uitgeklapt (gelockt) toont géén foto in de dagrij zelf (ADR-041 — de rij wijzigt niet); detailblok met foto-knop/foto blijft", thumbOpen.length === 0);
 }
 
 // ---------- 2. Recepten (ADR-038, akkoord r2-03) ----------

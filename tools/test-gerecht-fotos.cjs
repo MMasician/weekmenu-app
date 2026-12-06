@@ -231,7 +231,8 @@ async function main() {
     const imgs = t.findAll((n) => n.type === "img" && String(n.props.src || "").indexOf("blob:fake-") !== -1);
     check("#60 UI: thumbnail van gelockte dag in weekmenu (ensureDishFoto via day-open)", imgs.length >= 1);
     const thumb = t.findAll((n) => n.type === "img" && n.props.style && n.props.style.width === "2.75rem")[0];
-    check("#60 UI: dagkaart toont 44px thumbnail op de dag-rij (akkoord v2-01)", !!thumb && String(thumb.props.src || "").indexOf("blob:fake-") !== -1);
+    const bigImg = t.findAll((n) => n.type === "img" && n.props.style && n.props.style.maxHeight === "140px")[0];
+    check("ADR-041: dagrij toont géén 2.75rem thumbnail (ook niet bij uitgeklapt); grote foto staat in het detail", !thumb && !!bigImg && String(bigImg.props.src || "").indexOf("blob:fake-") !== -1);
     // dag met gerecht zónder foto (rC) INGEKLAPT -> geen placeholder-knop meer in de rij (ADR-038)
     const phCollapsed = t.findNode((n) => n.type === "button" && n.props.title === "Foto toevoegen" && JSON.stringify(n.children || []).indexOf("📷") !== -1);
     check("#60 UI + ADR-038: ingeklapte dag toont géén 44px placeholder/thumbnail in de rij", !phCollapsed);

@@ -38,6 +38,14 @@ export function useAppStore() {
   const [editLoc, setEditLoc] = useState(null); // locatie-id in edit-modus (gewenst aanpasbaar)
   const [addLocOpen, setAddLocOpen] = useState(false);
   const [newLocName, setNewLocName] = useState("");
+  // ADR-042: sublocaties binnen een locatie + drag-and-drop van producten (edit-modus)
+  const [addSubRow, setAddSubRow] = useState(null); // locatie-id met open inline sublocatie-rij
+  const [newSubName, setNewSubName] = useState("");
+  const [stockDrag, setStockDrag] = useState(null); // { fromI, overI, overSub, edge } — overI = globale index waarvoor ingevoegd wordt
+  // ADR-041: drag-and-drop van gelockte gerechten tussen dagen (long-press)
+  const [menuDrag, setMenuDrag] = useState(null); // { fromKey, overKey }
+  // ADR-043: handmatige EAN + voedingswaarden (in OFF-link-sheet na 💾, en in detail-sheet)
+  const [manualNutri, setManualNutri] = useState(null); // { pid, values: { energyKcal, fat, carbs, fiber, protein, salt } }
 
   const [stockInfoOpen, setStockInfoOpen] = useState(false);
   // boodschappen-tab (ADR-015): categorie-volgorde, categorieën beheren, info-popover
@@ -201,6 +209,13 @@ export function useAppStore() {
   useEffect(() => {
     saveState({ menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt });
   }, [menuByDate, recipes, checked, done, extraItems, settings, stock, stockLocations, products, deleted, checkedAt]);
+  // ADR-042: auto-scroll tijdens het slepen van een product dicht bij de boven-/onderrand van het scherm
+  useEffect(() => {
+    if (!stockDrag || !stockDrag.edge || typeof window === "undefined" || !window.scrollBy) return;
+    const dir = stockDrag.edge === "up" ? -1 : 1;
+    const iv = setInterval(() => window.scrollBy(0, dir * 14), 50);
+    return () => clearInterval(iv);
+  }, [stockDrag]);
 
   // ADR-023: GUI-taal synchroniseren met settings.language (default "nl"; t() leest deze)
   setLanguage(settings.language);
@@ -364,6 +379,101 @@ export function useAppStore() {
     setNewProdRow({ name: "", want: 1 });
     setAddProdRow(null);
     setProdRowSuggest(false);
+  }
+  // ADR-042: sublocatie toevoegen/verwijderen (alleen in edit-modus; verwijderen pas als leeg)
+  function addSubLocation(locId) {
+    const name = newSubName.trim();
+    const loc = stockLocations.find((l) => l.id === locId);
+    if (!name || !loc) return;
+    const id = "sub-" + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
+    setStockLocations((ls) => ls.map((l) => (l.id === locId ? { ...l, subs: [...(l.subs || []), { id, name: name.slice(0, 60) }] } : l)));
+    setNewSubName("");
+    setAddSubRow(null);
+  }
+  function deleteSubLocation(locId, subId) {
+    if (stock.some((s) => s.loc === locId && s.sub === subId)) return; // alleen leeg te verwijderen
+    setStockLocations((ls) => ls.map((l) => (l.id === locId ? { ...l, subs: (l.subs || []).filter((s) => s.id !== subId) } : l)));
+  }
+  // ADR-042: product verplaatsen in de lijst (invoegen vóór toI) en/of naar een sublocatie
+  function moveStockItem(fromI, toI, sub) {
+    setStock((st) => {
+      if (fromI == null || fromI < 0 || fromI >= st.length) return st;
+      const item = st[fromI];
+      const rest = st.filter((_, i) => i !== fromI);
+      let idx = toI == null || toI >= st.length ? rest.length : toI;
+      if (toI > fromI) idx = toI - 1;
+      idx = Math.max(0, Math.min(rest.length, idx));
+      const moved = { ...item };
+      if (sub) moved.sub = sub; else delete moved.sub;
+      return [...rest.slice(0, idx), moved, ...rest.slice(idx)];
+    });
+  }
+  function startStockDrag(i) { setStockDrag({ fromI: i, overI: null, overSub: null, edge: null }); }
+  function updateStockDrag(overI, overSub, edge) { setStockDrag((d) => (d ? { ...d, overI, overSub, edge } : d)); }
+  function endStockDrag() {
+    if (stockDrag) {
+      const from = stockDrag.fromI;
+      const curSub = stock[from] && stock[from].sub ? stock[from].sub : null;
+      if (stockDrag.overI != null && stockDrag.overI !== from && stockDrag.overI !== from + 1) {
+        moveStockItem(from, stockDrag.overI, stockDrag.overSub || curSub); // invoegen vóór doelregel (sub van doelgroep overgenomen)
+      } else if (stockDrag.overSub != null && stockDrag.overSub !== curSub) {
+        moveStockItem(from, stockDrag.overI, stockDrag.overSub); // losgelaten op sublocatie-kop: verplaats daarheen
+      }
+    }
+    setStockDrag(null);
+  }
+  function cancelStockDrag() { setStockDrag(null); }
+  // ADR-041: twee dagen wisselen — menuByDate-entries én afvinkjes (`<datum>-…`) wisselen mee
+  function swapDays(a, b) {
+    if (!a || !b || a === b) return;
+    setMenuByDate((m) => {
+      const out = { ...m };
+      const ea = out[a];
+      const eb = out[b];
+      if (eb === undefined) delete out[a]; else out[a] = eb;
+      if (ea === undefined) delete out[b]; else out[b] = ea;
+      return out;
+    });
+    setChecked((c) => {
+      const out = {};
+      Object.keys(c).forEach((k) => {
+        if (k.startsWith(a + "-")) out[b + k.slice(a.length)] = c[k];
+        else if (k.startsWith(b + "-")) out[a + k.slice(b.length)] = c[k];
+        else out[k] = c[k];
+      });
+      return out;
+    });
+  }
+  function startDayDrag(key) { setMenuDrag({ fromKey: key, overKey: null }); }
+  function setDayDragOver(key) { setMenuDrag((d) => (d ? { ...d, overKey: key } : d)); }
+  function endDayDrag() {
+    if (menuDrag && menuDrag.overKey && menuDrag.overKey !== menuDrag.fromKey) swapDays(menuDrag.fromKey, menuDrag.overKey);
+    setMenuDrag(null);
+  }
+  function cancelDayDrag() { setMenuDrag(null); }
+  // ADR-043: EAN handmatig vastzetten (zonder OFF) + voedingswaarden handmatig invullen/wijzigen
+  const EAN_RE = /^(?:\d{8}|\d{12}|\d{13})$/;
+  function manualEanSave(pid, ean) {
+    const code = OFF && OFF.cleanEan ? OFF.cleanEan(ean) : String(ean || "").replace(/[^\d]/g, "");
+    const ok = OFF && OFF.isEan ? OFF.isEan(code) : EAN_RE.test(code);
+    if (!ok) return false;
+    setProducts((ps) => ps.map((p) => (p.id === pid ? { ...p, ean: code, eanManual: true } : p)));
+    return true;
+  }
+  function cleanNutriValues(values) {
+    const out = {};
+    ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"].forEach((k) => {
+      const raw = values ? values[k] : null;
+      if (raw == null || raw === "") return;
+      const v = Number(String(raw).replace(",", "."));
+      if (Number.isFinite(v) && v >= 0 && v <= 1e6) out[k] = Math.round(v * 100) / 100;
+    });
+    return out;
+  }
+  function saveManualNutri(pid, values) {
+    const per100 = cleanNutriValues(values);
+    setProducts((ps) => ps.map((p) => (p.id === pid ? { ...p, eanManual: true, nutrition: Object.keys(per100).length ? { per100 } : null } : p)));
+    setManualNutri(null);
   }
   function addExtraRowFn() {
     const prod = ensureProduct(newExtra.name);
@@ -625,6 +735,7 @@ export function useAppStore() {
         variants = [...variants, { ean: x.ean, fullName: x.fullName || x.ean, ...(x.nutrition ? { nutrition: x.nutrition } : {}), ...(x.offImageUrl ? { offImageUrl: x.offImageUrl } : {}) }];
       }
       const next = { ...x, ean: prod.ean, fullName: prod.fullName || x.fullName || null, nutrition: prod.nutrition || x.nutrition || null, offImageUrl: imageUrl || x.offImageUrl || null };
+      delete next.eanManual; // ADR-043: OFF-koppeling is geen handmatige EAN meer
       if (variants.length) next.variants = variants; else delete next.variants;
       return next;
     }));
@@ -705,6 +816,7 @@ export function useAppStore() {
       if (x.id !== pid) return x;
       const next = { ...x, ean: null, fullName: null, nutrition: null, offImageUrl: null };
       delete next.variants;
+      delete next.eanManual; // ADR-043
       return next;
     }));
     setOffDetailFor(null);
@@ -1947,6 +2059,6 @@ export function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addRecipe, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, nutriView, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setNutriView, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addSubLocation, addSubRow, addRecipe, cancelDayDrag, cancelStockDrag, cleanNutriValues, deleteSubLocation, endDayDrag, endStockDrag, manualEanSave, manualNutri, menuDrag, moveStockItem, newSubName, saveManualNutri, setAddSubRow, setDayDragOver, setManualNutri, setNewSubName, setStockDrag, startDayDrag, startStockDrag, stockDrag, swapDays, updateStockDrag, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, nutriView, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setNutriView, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }

@@ -33,23 +33,43 @@ export const STOCK_DEFAULT = [
 export function defaultStock() {
   return STOCK_DEFAULT.map((d) => ({ name: d.name, loc: d.loc, cat: d.cat, market: null, want: d.qty, have: d.qty }));
 }
+// Sublocaties binnen een locatie (bijv. planken in de voorraadkast) — ADR-042.
+// Optioneel: een locatie zonder subs is gewoon een platte productlijst.
+export function normalizeSubs(subs) {
+  if (!Array.isArray(subs)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const s of subs) {
+    if (!s || !s.id || !String(s.name || "").trim()) continue;
+    const id = String(s.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: String(s.name).trim().slice(0, 60) });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
 export function normalizeLocations(arr) {
   const out = (Array.isArray(arr) ? arr : [])
     .filter((l) => l && l.id && String(l.name).trim())
-    .map((l) => ({ id: String(l.id), name: String(l.name), ...(typeof l.updatedAt === "number" ? { updatedAt: l.updatedAt } : {}) }));
-  return out.length ? out : DEFAULT_LOCATIONS.map((l) => ({ ...l }));
+    .map((l) => ({ id: String(l.id), name: String(l.name), subs: normalizeSubs(l.subs), ...(typeof l.updatedAt === "number" ? { updatedAt: l.updatedAt } : {}) }));
+  return out.length ? out : DEFAULT_LOCATIONS.map((l) => ({ ...l, subs: [] }));
 }
 export function normalizeStock(arr, locs) {
   const locIds = new Set((locs || DEFAULT_LOCATIONS).map((l) => l.id));
+  const subIdsByLoc = new Map((locs || DEFAULT_LOCATIONS).map((l) => [l.id, new Set((l.subs || []).map((s) => s.id))]));
   return (arr || [])
     .filter((s) => s && s.name)
     .map((s) => {
       const loc = locIds.has(s.loc) ? s.loc : OLD_LOC_BY_CAT[s.cat] || "loc-kast";
       const cat = (locIds.has(s.loc) ? (typeof s.cat === "string" && s.cat ? s.cat : "conserven") : OLD_CAT_BY_CAT[s.cat] || "conserven").trim().toLowerCase();
+      const subIds = subIdsByLoc.get(loc) || new Set();
+      const sub = s.sub && subIds.has(s.sub) ? String(s.sub) : null; // ADR-042: sublocatie alleen als deze bij de locatie hoort
       return {
         name: String(s.name),
         loc,
         cat,
+        ...(sub ? { sub } : {}),
         market: s.market != null && String(s.market) !== "" ? String(s.market) : null,
         want: Math.max(0, Math.floor(Number(s.want ?? s.qty ?? 1) || 0)),
         have: Math.max(0, Math.floor(Number(s.have ?? (s.qty === 0 ? 0 : s.want ?? s.qty ?? 1)) || 0)),

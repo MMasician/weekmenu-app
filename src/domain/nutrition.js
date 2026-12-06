@@ -4,8 +4,8 @@
 // maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.
 import { UNIT_FACTOR } from "./catalog.js";
 
-export const NUTRI_KEYS = ["energyKcal", "fat", "carbs", "protein", "salt"];
-export const NUTRI_LABELS = { energyKcal: "Energie", fat: "Vet", carbs: "Koolhydraten", protein: "Eiwitten", salt: "Zout" };
+export const NUTRI_KEYS = ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"]; // ADR-043: vezels tussen koolhydraten en eiwitten
+export const NUTRI_LABELS = { energyKcal: "Energie", fat: "Vet", carbs: "Koolhydraten", fiber: "Vezels", protein: "Eiwitten", salt: "Zout" };
 
 const round2 = (v) => Math.round(v * 100) / 100;
 

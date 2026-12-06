@@ -10,8 +10,40 @@ import { CAT_LABEL, CAT_STYLE, TIME_LABEL } from "./labels.js";
 
 export function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, infoOpen, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
+
+  // ADR-041: long-press (450 ms, <10 px beweging) op een gelockte dag start de drag;
+  // tijdens het slepen highlight de doel-dag; loslaten wisselt de twee dagen (incl. afvinkjes)
+  let pressTimer = null;
+  let pressStart = null;
+  const clearPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } pressStart = null; };
+  const dayKeyAt = (x, y, e) => {
+    let el = null;
+    if (typeof document !== "undefined" && document.elementFromPoint) el = document.elementFromPoint(x, y);
+    if (!el && e && e.target && e.target.closest) el = e.target;
+    const row = el && el.closest ? el.closest("[data-daykey]") : null;
+    return row && row.dataset ? row.dataset.daykey : null;
+  };
+  const dayPointerDown = (key, locked) => (e) => {
+    if (!locked) return;
+    clearPress();
+    pressStart = { x: e.clientX || 0, y: e.clientY || 0 };
+    pressTimer = setTimeout(() => { startDayDrag(key); pressTimer = null; }, 450);
+  };
+  const dayPointerMove = (e) => {
+    if (pressStart && pressTimer) {
+      const dx = (e.clientX || 0) - pressStart.x;
+      const dy = (e.clientY || 0) - pressStart.y;
+      if (dx * dx + dy * dy > 100) { clearPress(); return; } // vinger bewoog: scroll, geen drag
+    }
+    if (menuDrag) {
+      const over = dayKeyAt(e.clientX || 0, e.clientY || 0, e);
+      if (over !== menuDrag.overKey) setDayDragOver(over);
+    }
+  };
+  const dayPointerUp = () => { clearPress(); if (menuDrag) endDayDrag(); };
+  const dayPointerCancel = () => { clearPress(); if (menuDrag) cancelDayDrag(); };
 
   const renderMenuTab = () => (
     <div>
@@ -47,22 +79,19 @@ export function createMenuTab(ctx) {
           const factor = settings.householdSize > 0 ? effectiveEaters / settings.householdSize : 1;
           const ttMarks = dayTimetagMarks(key); // #58
           return (
-            <div key={key} className={`rounded-xl shadow-sm p-3 ${isToday ? "bg-emerald-100" : "bg-white"}`}>
+            <div
+              key={key}
+              data-daykey={key}
+              className={`rounded-xl shadow-sm p-3 relative ${isToday ? "bg-emerald-100" : "bg-white"}${menuDrag && menuDrag.fromKey === key ? " draglift" : ""}${menuDrag && menuDrag.overKey === key ? " droptarget" : ""}`}
+              style={entry && entry.locked ? { touchAction: "none" } : undefined}
+              onPointerDown={dayPointerDown(key, !!(entry && entry.locked))}
+              onPointerMove={dayPointerMove}
+              onPointerUp={dayPointerUp}
+              onPointerCancel={dayPointerCancel}
+            >
+              {menuDrag && menuDrag.overKey === key && menuDrag.fromKey !== key && <span className="swapbadge">⇄</span>}
               <div className="flex items-center gap-2">
-                {openDay === key && entry && entry.id && (
-                  dishImgs[entry.id] ? (
-                    <img src={dishImgs[entry.id]} alt={r ? r.name : ""} style={{ width: "2.75rem", height: "2.75rem", borderRadius: ".5rem", objectFit: "cover", flexShrink: 0 }} />
-                  ) : (
-                    <button
-                      type="button"
-                      title={t("Foto toevoegen")}
-                      onClick={() => pickDishFoto(entry.id)}
-                      style={{ width: "2.75rem", height: "2.75rem", borderRadius: ".5rem", border: "1px dashed var(--stone-300)", background: "var(--stone-100)", color: "var(--stone-400)", fontSize: "1rem", flexShrink: 0 }}
-                    >
-                      📷
-                    </button>
-                  )
-                )}
+                {/* ADR-041: geen inline foto/placeholder in de dagrij — de gerechtregel zelf wijzigt niet bij uitklappen */}
                 <div className="shrink-0" style={{ width: "2.5rem" }}>
                   <div className={`text-sm font-semibold ${isToday ? "text-emerald-700" : ""}`}>
                     {day.slice(0, 1) + day.slice(1, 2).toLowerCase()}
@@ -217,8 +246,11 @@ export function createMenuTab(ctx) {
                     );
                   })()}
                   {renderProductCard("menu-" + key)}
-                  {dishImgs[entry.id] && (
+                  {/* ADR-041: foto staat alleen in het detail (nooit in de dagrij zelf, dus de rij wijzigt niet bij uitklappen) */}
+                  {dishImgs[entry.id] ? (
                     <img src={dishImgs[entry.id]} alt={r.name} className="mb-2" style={{ width: "100%", maxHeight: "140px", objectFit: "cover", borderRadius: "0.75rem" }} />
+                  ) : (
+                    <button type="button" className="iconbtn bare mb-2" title={t("Foto toevoegen")} onClick={() => pickDishFoto(entry.id)}>📷</button>
                   )}
                   <div className="text-xs font-semibold text-stone-700 mb-1">Bereiding</div>
                   <div className="text-xs text-stone-600">{r.bereiding || "—"}</div>
