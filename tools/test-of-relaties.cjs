@@ -1,7 +1,9 @@
-/* Tests voor ADR-037 — of-relaties als aparte productregels (orGroup) bij recepten:
+/* Tests voor ADR-037 + ADR-044 — of-relaties als aparte productregels (orGroup) bij recepten:
    - migratie van legacy or-tag ("bulgur of rijst", ADR-025) naar orGroup-rijen bij laden
    - readonly recepten-tab: or-groep als één OF-tag (breedte = tekst), losse producten als prodchip
-   - weekmenu (gelockte dag uitgeklapt): or-groep als klikbaar blok met radio per optie; klik = keuze
+   - weekmenu (gelockte dag uitgeklapt, ADR-044): or-groep initieel als ingeklapte OF-tag; klik op de tag
+     klapt de radio-keuze open; na een keuze klapt de tag terug met alleen het gekozen ingrediënt (chosen);
+     opnieuw klikken wist/opent de keuze weer
    - boodschappenlijst: onbeslist = 1 gezamelijke regel met alle opties + ❗; na keuze alleen het gekozen product
    Run: node tools/test-of-relaties.cjs (of via tools/run-tests.cjs) */
 'use strict';
@@ -95,21 +97,35 @@ const seedWith = (recipes, menuByDate) => ({
   check("ADR-037 boodschappen onbeslist: ❗ (warn) achter de regel", h.indexOf("❗") !== -1);
   check("ADR-037 boodschappen onbeslist: losse ingrediënten normaal in de lijst", h.indexOf("400 g Zalm") !== -1 && h.indexOf("800 g Aardappelen") !== -1);
 
-  // weekmenu: gelockte dag uitklappen -> or-blok met radio-rijen
+  // weekmenu: gelockte dag uitklappen -> or-groep initieel als ingeklapte OF-tag (ADR-044), géén radio-rijen
   t.findTab("Weekmenu").props.onClick();
   const dishInput = t.findNode((n) => n.type === "input" && String(n.props.className || "") === "dish-input" && n.props.value === "Vis, groente en aardappelen");
   check("ADR-037 weekmenu: gelockt gerecht van vandaag gevonden", !!dishInput);
   dishInput.props.onClick();
   let orows = t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("orow") === 0);
-  check("ADR-037 weekmenu: or-groep toont 3 klikbare radio-rijen", orows.length === 3);
-  check("ADR-037 weekmenu: geen radio geselecteerd (onbeslist)", t.findAll((n) => n.props && String(n.props.className || "") === "radio on").length === 0);
+  check("ADR-044 weekmenu: initieel géén radio-rijen zichtbaar", orows.length === 0);
+  let h2 = t.html();
+  check("ADR-044 weekmenu: or-groep als ingeklapte OF-tag met alle opties (·-gescheiden)",
+    h2.indexOf("ortag") !== -1 && h2.indexOf("Bloemkool") !== -1 && h2.indexOf("Maïskolven") !== -1 && h2.indexOf("Wortels") !== -1 && h2.indexOf("·") !== -1);
+  check("ADR-044 weekmenu: tag is nog niet gekozen (geen 'ortag chosen')", h2.indexOf("ortag chosen") === -1);
 
-  // klik op 'Wortels' -> definitieve keuze
-  const wortelRow = orows.find((n) => JSON.stringify(n.children || []).indexOf("Wortels") !== -1);
-  wortelRow.props.onClick();
+  // klik op de tag -> radio-rijen klappen open
+  const orTag = t.findNode((n) => n.type === "button" && String(n.props.className || "").indexOf("ortag") === 0);
+  check("ADR-044 weekmenu: OF-tag is klikbaar", !!orTag);
+  orTag.props.onClick();
+  orows = t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("orow") === 0);
+  check("ADR-044 weekmenu: na klik op tag toont 3 klikbare radio-rijen", orows.length === 3);
+  check("ADR-044 weekmenu: geen radio geselecteerd (onbeslist)", t.findAll((n) => n.props && String(n.props.className || "") === "radio on").length === 0);
+
+  // klik op 'Wortels' -> definitieve keuze én tag klapt dicht met alleen het gekozen ingrediënt
+  orows.find((n) => JSON.stringify(n.children || []).indexOf("Wortels") !== -1).props.onClick();
   const menu = t.menuState();
-  check("ADR-037 weekmenu: klik op radio zet orChoice (index van wortels = 3)", menu && menu[TODAY].orChoice && menu[TODAY].orChoice.g1 === 3);
-  check("ADR-037 weekmenu: gekozen rij is gemarkeerd (radio on)", t.findAll((n) => n.props && String(n.props.className || "") === "radio on").length === 1);
+  check("ADR-044 weekmenu: klik op radio zet orChoice (index van wortels = 3)", menu && menu[TODAY].orChoice && menu[TODAY].orChoice.g1 === 3);
+  orows = t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("orow") === 0);
+  h2 = t.html();
+  check("ADR-044 weekmenu: na keuze klapt de tag dicht (geen radio-rijen meer)", orows.length === 0);
+  check("ADR-044 weekmenu: tag toont alleen '500 g Wortels' met chosen-stijl, andere opties verborgen",
+    h2.indexOf("ortag chosen") !== -1 && h2.indexOf("500 g Wortels") !== -1 && h2.indexOf("Bloemkool") === -1 && h2.indexOf("Maïskolven") === -1);
 
   // boodschappen na keuze: alleen het gekozen product, zonder ❗
   t.findTab("Boodschappen").props.onClick();
@@ -117,15 +133,15 @@ const seedWith = (recipes, menuByDate) => ({
   check("ADR-037 boodschappen beslist: alleen '500 g Wortels' in de lijst", h.indexOf("500 g Wortels") !== -1 && h.indexOf("Bloemkool") === -1 && h.indexOf("Maïskolven") === -1);
   check("ADR-037 boodschappen beslist: geen ❗ meer", h.indexOf("❗") === -1);
 
-  // keuze wissen (opnieuw klikken op de già-openstaande dag) -> terug naar onbeslist
+  // tag opnieuw openen -> radio-rijen; opnieuw klikken op 'Wortels' wist de keuze -> tag met alle opties
   t.findTab("Weekmenu").props.onClick();
+  t.findNode((n) => n.type === "button" && String(n.props.className || "").indexOf("ortag") === 0).props.onClick();
   orows = t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("orow") === 0);
-  if (orows.length === 0) {
-    t.findNode((n) => n.type === "input" && String(n.props.className || "") === "dish-input" && n.props.value === "Vis, groente en aardappelen").props.onClick();
-    orows = t.findAll((n) => n.type === "button" && String(n.props.className || "").indexOf("orow") === 0);
-  }
+  check("ADR-044 weekmenu: opnieuw klikken op tag opent de keuze weer (3 radio-rijen)", orows.length === 3);
   orows.find((n) => JSON.stringify(n.children || []).indexOf("Wortels") !== -1).props.onClick();
-  check("ADR-037 weekmenu: opnieuw klikken wist de keuze (orChoice leeg)", t.menuState() && !(t.menuState()[TODAY].orChoice || {}).g1);
+  check("ADR-044 weekmenu: opnieuw klikken op de gekozen rij wist de keuze (orChoice leeg)", t.menuState() && !(t.menuState()[TODAY].orChoice || {}).g1);
+  h2 = t.html();
+  check("ADR-044 weekmenu: na wissen toont de tag weer alle opties (zonder chosen)", h2.indexOf("ortag chosen") === -1 && h2.indexOf("Bloemkool") !== -1 && h2.indexOf("Wortels") !== -1);
   t.findTab("Boodschappen").props.onClick();
   h = t.html();
   check("ADR-037 boodschappen na wissen: weer alle opties met ❗", h.indexOf(" / ") !== -1 && h.indexOf("❗") !== -1);

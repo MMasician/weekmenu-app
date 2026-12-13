@@ -501,5 +501,16 @@ const baseSeed = () => ({
   check("ADR-039: tekort-rij op de lijst is niet voorgevinkt", !!box && box.props.checked === false);
 }
 
+// ---------- ADR-044: gelockte vrije tekst telt mee in het max. aantal boodschappendagen ----------
+{
+  const seed = /** @type {any} */ (baseSeed());
+  seed.menuByDate[todayK] = { custom: "Eten bij oma in Breda", locked: true }; // i.p.v. gelockt recept
+  const t = make(seed);
+  t.findTab("Boodschappen").props.onClick();
+  check("ADR-044: gelockte vrije tekst op vandaag telt mee -> max = 3 (vandaag t/m d2)", t.daysStepper().children[1].children[0] === 3 && t.daysStepper().children[2].props.disabled === true);
+  const h = t.html();
+  check("ADR-044: vrije tekst genereert geen ingrediënten-rijen (Rode curry van vandaag weg)", h.indexOf("Rode curry") === -1 && h.indexOf("Melk") !== -1 && h.indexOf("(Vega-)gehakt") !== -1);
+}
+
 console.log(fails === 0 ? "ALLE TESTS GESLAAGD" : fails + " TEST(S) GEFAALD");
 process.exit(fails === 0 ? 0 : 1);

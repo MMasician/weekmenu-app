@@ -481,6 +481,8 @@ export default {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Alternative(s) OU — p. ex. riz (avec le boulgour), ou 'riz, couscous' pour plusieurs",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Ajouter une alternative OU — devient 1 étiquette avec toutes les options (p. ex. boulgour ou riz)",
   "Of-groep: kies 1 van deze producten": "Groupe OU : choisissez 1 de ces produits",
+  "Of-groep: klik om 1 van deze te kiezen": "Groupe OU : cliquez pour choisir 1 de ces produits",
+  "Gekozen — klik om opnieuw te kiezen": "Choisi — cliquez pour choisir à nouveau",
   "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Ajouter une alternative OU comme ligne produit distincte (quantité/unité propres)",
   "kies 1 van deze — klik een regel voor een definitieve keuze": "choisissez 1 de ces produits — cliquez sur une ligne pour un choix définitif",
   "Kies dit product voor deze dag": "Choisir ce produit pour ce jour",

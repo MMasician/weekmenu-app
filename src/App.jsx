@@ -33,12 +33,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-800" data-theme={settings.theme}>
-      <div className="mx-auto max-w-2xl px-4 pb-16">
-        <header className="pt-6 pb-3 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Weekmenu &amp; Boodschappen</h1>
-          <span className="text-xs text-stone-400">{t("{n} eters", { n: settings.householdSize })}</span>
-        </header>
-
+      <div className="mx-auto max-w-2xl px-4 pb-16 pt-4">
+        {/* ADR-044: geen app-kop "Weekmenu & Boodschappen · n eters" meer — de ruimte is voor de tab zelf */}
         <nav className="flex gap-1 bg-white rounded-xl p-1 shadow-sm mb-4 sticky top-2 z-10">
           {tabs.map((tb) => (
             <button

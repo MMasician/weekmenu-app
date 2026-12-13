@@ -380,7 +380,11 @@ button.tag:hover { background: var(--stone-300); color: var(--stone-700); }
   background: var(--emerald-50); color: var(--accent-text); border-radius: 9999px;
   padding: .2rem .55rem; font-size: .75rem; font-weight: 600; max-width: 100%; }
 .ortag .sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ADR-044: weekmenu — gekozen of-optie: tag klapt terug met accent-stijl (herkenbaar als OF) */
+.ortag.chosen { border-color: var(--accent-strong); background: var(--accent-soft); }
 .ofchip { background: var(--accent); color: var(--on-accent); border-radius: .25rem; padding: .0625rem .3rem; font-size: 9px; font-weight: 800; }
+/* ADR-044: weekmenu — uitgeklapt gerecht (ingrediënten + bereiding) scrollbaar bij lange tekst */
+.daydetail { max-height: 55vh; overflow-y: auto; padding-right: .25rem; }
 /* weekmenu: or-groep als klikbaar blok met radio per optie */
 .orblock { border: 1px solid var(--emerald-400); background: var(--emerald-50); border-radius: .75rem; padding: .45rem .6rem; margin: .25rem 0; }
 .orhead { display: flex; align-items: center; gap: .375rem; font-size: 10px; font-weight: 700; color: var(--accent-text); margin-bottom: .3rem; text-transform: uppercase; letter-spacing: .04em; }

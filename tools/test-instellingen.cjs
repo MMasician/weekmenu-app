@@ -76,7 +76,7 @@ function make(seed) {
   const t = make({});
   const h = t.html();
   check("tab Instellingen aanwezig", !!t.findTab("Instellingen"));
-  check("standaard 4 eters in header", h.indexOf("4 eters") !== -1);
+  check("ADR-044: geen 'n eters' in app-kop meer; standaard 4 eters in settings", h.indexOf("4 eters") === -1 && t.settingsState().householdSize === 4);
   check("standaard weekstart zaterdag als eerste dag (afgekort Za, ADR-038)", t.dayLabels()[0] === "Za");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
@@ -106,7 +106,7 @@ function make(seed) {
   };
   const t = make(seed);
   const h = t.html();
-  check("aantal eters 6 in header", h.indexOf("6 eters") !== -1);
+  check("ADR-044: geen 'n eters' in app-kop meer; aantal eters 6 in settings", h.indexOf("6 eters") === -1 && t.settingsState().householdSize === 6);
   check("weekstart maandag als eerste dag (afgekort Ma/Zo, ADR-038)", t.dayLabels()[0] === "Ma" && t.dayLabels()[6] === "Zo");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
@@ -143,7 +143,7 @@ function make(seed) {
   };
   const t = make(seed);
   const h = t.html();
-  check("gedeeltelijke settings aangevuld: 9 eters", h.indexOf("9 eters") !== -1);
+  check("gedeeltelijke settings aangevuld: 9 eters (settings, niet in app-kop — ADR-044)", h.indexOf("9 eters") === -1 && t.settingsState().householdSize === 9);
   check("weekstart default (zaterdag, afgekort Za)", t.dayLabels()[0] === "Za");
   t.findButton("Genereer weekmenu").props.onClick();
   const menu = t.menuState();
