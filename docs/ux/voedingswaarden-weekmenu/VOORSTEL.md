@@ -8,7 +8,7 @@ Mock-data is generiek (geen household-context, ADR-010); gerenderd op 390×844 i
 
 ## Scherm 1 — Weekmenu: voedingswaarden onder de bereiding
 
-- `01-voedingswaarden-weekmenu-versie-A-segmented-per-portie.png` — **A**: zelfde blok als in de recepten-tab (ADR-040): segmented **per gerecht / per portie / per 100 g** + 6 rijen (Energie/Vet/Koolhydraten/Vezels/Eiwitten/Zout) + dekkings-footer. Verschil met recepten-tab: **per portie schaalt op het aantal eters van die dag** (`entry.eaters || householdSize`), en or-groepen gebruiken de **gekozen** optie (`entry.orChoice`); bij onbeslist valt terug op de hoofdregel. Footer meldt при keuze: "incl. gekozen of-optie".
+- `01-voedingswaarden-weekmenu-versie-A-segmented-per-portie.png` — **A**: zelfde blok als in de recepten-tab (ADR-040): segmented **per gerecht / per portie / per 100 g** + 6 rijen (Energie/Vet/Koolhydraten/Vezels/Eiwitten/Zout) + dekkings-footer. Verschil met recepten-tab: **per portie schaalt op het aantal eters van die dag** (`entry.eaters || householdSize`), en or-groepen gebruiken de **gekozen** optie (`entry.orChoice`); bij onbeslist valt terug op de hoofdregel. Footer meldt bij een keuze: "incl. gekozen of-optie".
 - `02-voedingswaarden-weekmenu-versie-A-segmented-per-gerecht.png` — **A** in de "per gerecht"-stand (ter illustratie van de segmented).
 - `03-voedingswaarden-weekmenu-versie-B-compact-per-portie.png` — **B**: compacter — alléén "Voedingswaarden · per portie (n eters)" met 6 rijen + footer, zonder segmented control.
 
