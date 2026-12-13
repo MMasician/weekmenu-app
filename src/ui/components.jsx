@@ -1,9 +1,45 @@
 // Gedeelde render-helpers (product-kaart, ingrediënt-rijen) + highlightMatch.
 import React from "react";
 import { UNITS, UNIT_GROUP, ingUnit, matchProducts } from "../domain/catalog.js";
+import { NUTRI_KEYS, NUTRI_LABELS } from "../domain/nutrition.js";
 import { normalizeOrGroups } from "../domain/recipes.js";
 import { t } from "../i18n/index.js";
 import { PN, OFF } from "../lib/externals.js";
+
+// ADR-040/045: blok voedingswaarden (segmented per gerecht / per portie / per 100 g).
+// Alleen gerenderd als minstens 1 ingrediënt OFF-waarden heeft (dn.knownCount > 0).
+// footerExtra (optioneel): extra tekst in de dekkings-footer, bijv. bij gekozen of-optie in het weekmenu.
+export function NutriBlock({ dn, nutriView, setNutriView, footerExtra = null }) {
+  if (!dn || dn.knownCount === 0) return null;
+  const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
+  const segBtn = (mode, label) => (
+    <button type="button" className={nutriView === mode ? "on" : ""} style={{ padding: ".25rem .5rem", fontSize: ".65rem" }} onClick={() => setNutriView(mode)}>{label}</button>
+  );
+  return (
+    <div className="mt-3 pt-2 border-t border-stone-100">
+      <div className="flex items-center mb-1">
+        <span className="text-xs font-semibold text-stone-700">{t("Voedingswaarden")}</span>
+        <div className="segl ml-auto">
+          {segBtn("dish", t("per gerecht"))}
+          {segBtn("portion", t("per portie"))}
+          {segBtn("per100", t("per 100 g"))}
+        </div>
+      </div>
+      <div className="border-t border-stone-100">
+        {NUTRI_KEYS.map((k) => (
+          <div key={k} className="flex items-center py-1 border-b border-stone-100 text-xs">
+            <span>{t(NUTRI_LABELS[k])}</span>
+            <span className="ml-auto font-semibold">{view[k] == null ? "–" : `${String(view[k]).replace(".", ",")}${k === "energyKcal" ? " kcal" : " g"}`}</span>
+          </div>
+        ))}
+      </div>
+      <div className="text-[10px] text-stone-400 mt-1">
+        {t("{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)", { known: dn.knownCount, total: dn.totalCount, knownG: dn.knownGrams, totalG: dn.totalGrams })}
+        {footerExtra ? ` · ${footerExtra}` : ""}
+      </div>
+    </div>
+  );
+}
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 export function makeInfoBtn(infoOpen, setInfoOpen) {

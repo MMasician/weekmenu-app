@@ -21,19 +21,26 @@ export function ingredientGrams(ing, prodById) {
 }
 
 // Totale voedingswaarden van een recept.
-// Retourneert { perDish, perPortion, per100, knownCount, totalCount, knownGrams, totalGrams }.
+// orChoice (optioneel, ADR-045): { [orGroup]: index } — bij or-groepen telt dan de gekozen rij
+// in plaats van de hoofdregel (weekmenu: definitieve keuze per dag); zonder keuze = hoofdregel.
+// Retourneert { perDish, perPortion, per100, knownCount, totalCount, knownGrams, totalGrams, orChosen }.
 // perPortion = perDish / eaters (null bij eaters <= 0); per100 = per 100 g van het bekende gewicht.
-export function dishNutrition(recipe, prodById, eaters) {
+export function dishNutrition(recipe, prodById, eaters, orChoice) {
   const ings = ((recipe && recipe.ingredients) || []).filter(Boolean);
-  const seenGroups = new Set();
-  const rows = [];
+  const groupRows = {};
+  const loose = [];
   for (const ing of ings) {
     const g = typeof ing === "object" && ing ? ing.orGroup : null;
-    if (g) {
-      if (seenGroups.has(g)) continue;
-      seenGroups.add(g);
-    }
-    rows.push(ing);
+    if (g) (groupRows[g] = groupRows[g] || []).push(ing);
+    else loose.push(ing);
+  }
+  const rows = [...loose];
+  let orChosen = 0;
+  for (const g of Object.keys(groupRows)) {
+    const members = groupRows[g];
+    const ci = orChoice && orChoice[g] != null ? Number(orChoice[g]) : null;
+    if (ci != null && members[ci]) { rows.push(members[ci]); orChosen += 1; }
+    else rows.push(members[0]); // hoofdregel
   }
   const perDish = {};
   NUTRI_KEYS.forEach((k) => { perDish[k] = 0; });
@@ -72,5 +79,6 @@ export function dishNutrition(recipe, prodById, eaters) {
     totalCount,
     knownGrams: Math.round(knownGrams),
     totalGrams: Math.round(totalGrams),
+    orChosen,
   };
 }

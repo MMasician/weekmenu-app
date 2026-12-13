@@ -3239,6 +3239,7 @@ module.exports.default = {
   "gecachet · offline": "gecachet · offline",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "uit lokale cache · offline beschikbaar · geen nieuwe API-call",
   "Voedingswaarden": "Voedingswaarden",
+  "incl. gekozen of-optie": "incl. gekozen of-optie",
   "per 100 g": "per 100 g",
   "portie {size}": "portie {size}",
   "Energie": "Energie",
@@ -3774,6 +3775,7 @@ module.exports.default = {
   "gecachet · offline": "cached · offline",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "from local cache · available offline · no new API call",
   "Voedingswaarden": "Nutrition facts",
+  "incl. gekozen of-optie": "incl. chosen OR option",
   "per 100 g": "per 100 g",
   "portie {size}": "serving {size}",
   "Energie": "Energy",
@@ -4309,6 +4311,7 @@ module.exports.default = {
   "gecachet · offline": "en cache · hors ligne",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "depuis le cache local · disponible hors ligne · aucun nouvel appel API",
   "Voedingswaarden": "Valeurs nutritionnelles",
+  "incl. gekozen of-optie": "incl. option OU choisie",
   "per 100 g": "pour 100 g",
   "portie {size}": "portion {size}",
   "Energie": "Énergie",
@@ -4845,6 +4848,7 @@ module.exports.default = {
   "gecachet · offline": "zwischengespeichert · offline",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "aus lokalem Cache · offline verfügbar · kein neuer API-Aufruf",
   "Voedingswaarden": "Nährwerte",
+  "incl. gekozen of-optie": "inkl. gewählter ODER-Option",
   "per 100 g": "pro 100 g",
   "portie {size}": "Portion {size}",
   "Energie": "Energie",
@@ -5312,12 +5316,30 @@ exports.migrateStored = migrateStored;
 // Gedeelde render-helpers (product-kaart, ingrediënt-rijen) + highlightMatch.
 const __imp0 = require("../domain/catalog.js");
 const { UNITS, UNIT_GROUP, ingUnit, matchProducts } = __imp0;
-const __imp1 = require("../domain/recipes.js");
-const { normalizeOrGroups } = __imp1;
-const __imp2 = require("../i18n/index.js");
-const { t } = __imp2;
-const __imp3 = require("../lib/externals.js");
-const { PN, OFF } = __imp3;
+const __imp1 = require("../domain/nutrition.js");
+const { NUTRI_KEYS, NUTRI_LABELS } = __imp1;
+const __imp2 = require("../domain/recipes.js");
+const { normalizeOrGroups } = __imp2;
+const __imp3 = require("../i18n/index.js");
+const { t } = __imp3;
+const __imp4 = require("../lib/externals.js");
+const { PN, OFF } = __imp4;
+
+// ADR-040/045: blok voedingswaarden (segmented per gerecht / per portie / per 100 g).
+// Alleen gerenderd als minstens 1 ingrediënt OFF-waarden heeft (dn.knownCount > 0).
+// footerExtra (optioneel): extra tekst in de dekkings-footer, bijv. bij gekozen of-optie in het weekmenu.
+function NutriBlock({ dn, nutriView, setNutriView, footerExtra = null }) {
+  if (!dn || dn.knownCount === 0) return null;
+  const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
+  const segBtn = (mode, label) => (
+    /*#__PURE__*/React.createElement("button", { "type": "button", "className": nutriView === mode ? "on" : "", "style": { padding: ".25rem .5rem", fontSize: ".65rem" }, "onClick": () => setNutriView(mode) }, label)
+  );
+  return (
+    /*#__PURE__*/React.createElement("div", { "className": "mt-3 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-xs font-semibold text-stone-700" }, t("Voedingswaarden")), /*#__PURE__*/React.createElement("div", { "className": "segl ml-auto" }, segBtn("dish", t("per gerecht")), segBtn("portion", t("per portie")), segBtn("per100", t("per 100 g")))), /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, NUTRI_KEYS.map((k) => (
+          /*#__PURE__*/React.createElement("div", { "key": k, "className": "flex items-center py-1 border-b border-stone-100 text-xs" }, /*#__PURE__*/React.createElement("span", null, t(NUTRI_LABELS[k])), /*#__PURE__*/React.createElement("span", { "className": "ml-auto font-semibold" }, view[k] == null ? "–" : `${String(view[k]).replace(".", ",")}${k === "energyKcal" ? " kcal" : " g"}`))
+        ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, t("{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)", { known: dn.knownCount, total: dn.totalCount, knownG: dn.knownGrams, totalG: dn.totalGrams }), footerExtra ? ` · ${footerExtra}` : ""))
+  );
+}
 
 // Klein informatieknopje (ℹ️) direct achter het onderwerp; popover met de uitleg verschijnt op aanvraag.
 function makeInfoBtn(infoOpen, setInfoOpen) {
@@ -5604,6 +5626,7 @@ function createOffSheets(ctx) {
   return { renderOffSheets };
 }
 
+exports.NutriBlock = NutriBlock;
 exports.makeInfoBtn = makeInfoBtn;
 exports.highlightMatch = highlightMatch;
 exports.TitleBar = TitleBar;
@@ -5612,25 +5635,119 @@ exports.SectionCard = SectionCard;
 exports.createSharedViews = createSharedViews;
 exports.createOffSheets = createOffSheets;
 },
+"src/domain/nutrition.js": function (module, exports, require) {
+// Voedingswaarden per gerecht (ADR-040): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
+// Volume-eenheden (el/tl/ml/cl/dl/l) gelden met dichtheid 1 g/ml. Alleen producten met gecachete
+// OFF-waarden (nutrition.per100 via EAN-koppeling, ADR-024) tellen mee; de teller "x van y bekend"
+// maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.
+const __imp0 = require("./catalog.js");
+const { UNIT_FACTOR } = __imp0;
+
+const NUTRI_KEYS = ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"]; // ADR-043: vezels tussen koolhydraten en eiwitten
+const NUTRI_LABELS = { energyKcal: "Energie", fat: "Vet", carbs: "Koolhydraten", fiber: "Vezels", protein: "Eiwitten", salt: "Zout" };
+
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// Grammen van een ingrediënt-rij (amount × UNIT_FACTOR[unit]); null als niet converteerbaar (geen aantal,
+// geen eenheid, of eenheid zonder factor zoals blik/pak/stuks).
+function ingredientGrams(ing, prodById) {
+  if (!ing || typeof ing !== "object") return null;
+  const p = ing.pid && prodById ? prodById[ing.pid] : null;
+  const unit = ing.unit || (p && p.unit) || "";
+  const a = Number(ing.amount);
+  if (!Number.isFinite(a) || a <= 0 || !unit || UNIT_FACTOR[unit] == null) return null;
+  return a * UNIT_FACTOR[unit];
+}
+
+// Totale voedingswaarden van een recept.
+// orChoice (optioneel, ADR-045): { [orGroup]: index } — bij or-groepen telt dan de gekozen rij
+// in plaats van de hoofdregel (weekmenu: definitieve keuze per dag); zonder keuze = hoofdregel.
+// Retourneert { perDish, perPortion, per100, knownCount, totalCount, knownGrams, totalGrams, orChosen }.
+// perPortion = perDish / eaters (null bij eaters <= 0); per100 = per 100 g van het bekende gewicht.
+function dishNutrition(recipe, prodById, eaters, orChoice) {
+  const ings = ((recipe && recipe.ingredients) || []).filter(Boolean);
+  const groupRows = {};
+  const loose = [];
+  for (const ing of ings) {
+    const g = typeof ing === "object" && ing ? ing.orGroup : null;
+    if (g) (groupRows[g] = groupRows[g] || []).push(ing);
+    else loose.push(ing);
+  }
+  const rows = [...loose];
+  let orChosen = 0;
+  for (const g of Object.keys(groupRows)) {
+    const members = groupRows[g];
+    const ci = orChoice && orChoice[g] != null ? Number(orChoice[g]) : null;
+    if (ci != null && members[ci]) { rows.push(members[ci]); orChosen += 1; }
+    else rows.push(members[0]); // hoofdregel
+  }
+  const perDish = {};
+  NUTRI_KEYS.forEach((k) => { perDish[k] = 0; });
+  let knownCount = 0;
+  let totalCount = 0;
+  let knownGrams = 0;
+  let totalGrams = 0;
+  for (const ing of rows) {
+    const g = ingredientGrams(ing, prodById);
+    if (g == null) continue;
+    totalCount += 1;
+    totalGrams += g;
+    const p = typeof ing === "object" && ing && ing.pid && prodById ? prodById[ing.pid] : null;
+    const n = p && p.nutrition && p.nutrition.per100 ? p.nutrition.per100 : null;
+    if (!n) continue;
+    knownCount += 1;
+    knownGrams += g;
+    NUTRI_KEYS.forEach((k) => {
+      const v = Number(n[k]);
+      if (Number.isFinite(v)) perDish[k] += (v * g) / 100;
+    });
+  }
+  const perPortion = {};
+  const per100 = {};
+  const e = Number(eaters);
+  NUTRI_KEYS.forEach((k) => {
+    perDish[k] = round2(perDish[k]);
+    perPortion[k] = Number.isFinite(e) && e > 0 ? round2(perDish[k] / e) : null;
+    per100[k] = knownGrams > 0 ? round2((perDish[k] / knownGrams) * 100) : null;
+  });
+  return {
+    perDish,
+    perPortion,
+    per100,
+    knownCount,
+    totalCount,
+    knownGrams: Math.round(knownGrams),
+    totalGrams: Math.round(totalGrams),
+    orChosen,
+  };
+}
+
+exports.NUTRI_KEYS = NUTRI_KEYS;
+exports.NUTRI_LABELS = NUTRI_LABELS;
+exports.ingredientGrams = ingredientGrams;
+exports.dishNutrition = dishNutrition;
+},
 "src/ui/menuTab.jsx": function (module, exports, require) {
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews, makeInfoBtn, TitleBar } = __imp0;
-const __imp1 = require("../domain/catalog.js");
-const { fmtFactor, ingLabel, matchRecipes } = __imp1;
-const __imp2 = require("../domain/dates.js");
-const { dayShortOf, fmtDay, weeksBetween } = __imp2;
-const __imp3 = require("../i18n/index.js");
-const { dayNames, monthNames, t } = __imp3;
-const __imp4 = require("./components.jsx");
-const { highlightMatch } = __imp4;
-const __imp5 = require("./labels.js");
-const { CAT_LABEL, CAT_STYLE, TIME_LABEL } = __imp5;
+const { createSharedViews, makeInfoBtn, NutriBlock, TitleBar } = __imp0;
+const __imp1 = require("../domain/nutrition.js");
+const { dishNutrition } = __imp1;
+const __imp2 = require("../domain/catalog.js");
+const { fmtFactor, ingLabel, matchRecipes } = __imp2;
+const __imp3 = require("../domain/dates.js");
+const { dayShortOf, fmtDay, weeksBetween } = __imp3;
+const __imp4 = require("../i18n/index.js");
+const { dayNames, monthNames, t } = __imp4;
+const __imp5 = require("./components.jsx");
+const { highlightMatch } = __imp5;
+const __imp6 = require("./labels.js");
+const { CAT_LABEL, CAT_STYLE, TIME_LABEL } = __imp6;
 
 function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, orOpen, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setOrOpen, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, nutriView, openDay, openProdCard, openSuggest, orOpen, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setNutriView, setOpenSuggest, setOrChoice, setOrOpen, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   // ADR-041: long-press (450 ms, <10 px beweging) op een gelockte dag start de drag;
@@ -5772,7 +5889,10 @@ function createMenuTab(ctx) {
                     /*#__PURE__*/React.createElement("img", { "src": dishImgs[entry.id], "alt": r.name, "className": "mb-2", "style": { width: "100%", maxHeight: "140px", objectFit: "cover", borderRadius: "0.75rem" } })
                   ) : (
                     /*#__PURE__*/React.createElement("button", { "type": "button", "className": "iconbtn bare mb-2", "title": t("Foto toevoegen"), "onClick": () => pickDishFoto(entry.id) }, "📷")
-                  ), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"))
+                  ), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"), (() => {
+                    const dn = dishNutrition(r, prodById, effectiveEaters, entry.orChoice);
+                    return NutriBlock({ dn, nutriView, setNutriView, footerExtra: dn.orChosen > 0 ? t("incl. gekozen of-optie") : null });
+                  })())
               ), eatersOpen === key && entry && !isCustom && (
                 /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t flex items-center gap-2 flex-wrap" }, /*#__PURE__*/React.createElement("div", { "className": "stepper" }, /*#__PURE__*/React.createElement("button", { "onClick": () => setEaters(i, Math.max(1, effectiveEaters - 1)) }, "−"), /*#__PURE__*/React.createElement("span", null, effectiveEaters), /*#__PURE__*/React.createElement("button", { "onClick": () => setEaters(i, Math.min(99, effectiveEaters + 1)) }, "+")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-500" }, __t("standaard: "), settings.householdSize, __t(" eters")), /*#__PURE__*/React.createElement("button", { "className": "text-xs text-emerald-700 font-semibold", "onClick": () => setEaters(i, null) }, __t("Standaard herstellen")), factor !== 1 && (
                     /*#__PURE__*/React.createElement("span", { "className": "text-[10px] text-stone-400 ml-auto" }, __t("boodschappenlijst ×"), fmtFactor(factor), __t(" voor deze dag"))
@@ -5913,13 +6033,13 @@ exports.TIME_STYLE = TIME_STYLE;
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 const __imp0 = require("./components.jsx");
-const { createSharedViews, TitleBar } = __imp0;
+const { createSharedViews, NutriBlock, TitleBar } = __imp0;
 const __imp1 = require("../domain/catalog.js");
 const { ingLabel } = __imp1;
 const __imp2 = require("../domain/dates.js");
 const { agoLabel, fmtDay } = __imp2;
 const __imp3 = require("../domain/nutrition.js");
-const { NUTRI_KEYS, NUTRI_LABELS, dishNutrition } = __imp3;
+const { dishNutrition } = __imp3;
 const __imp4 = require("../domain/recipes.js");
 const { TIME_CATS } = __imp4;
 const __imp5 = require("../i18n/index.js");
@@ -5974,20 +6094,7 @@ function createRecipesTab(ctx) {
                 /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": r.name, "style": { width: "96px", height: "96px", borderRadius: "0.75rem", objectFit: "cover" } })
               ) : (
                 /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "onClick": () => pickDishFoto(r.id) }, __t("📷 Foto toevoegen"))
-              )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"), (() => {
-              // ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
-              const dn = dishNutrition(r, prodById, settings.householdSize);
-              if (!dn || dn.knownCount === 0) return null;
-              const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
-              const segBtn = (mode, label) => (
-                /*#__PURE__*/React.createElement("button", { "type": "button", "className": nutriView === mode ? "on" : "", "style": { padding: ".25rem .5rem", fontSize: ".65rem" }, "onClick": () => setNutriView(mode) }, label)
-              );
-              return (
-                /*#__PURE__*/React.createElement("div", { "className": "mt-3 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "flex items-center mb-1" }, /*#__PURE__*/React.createElement("span", { "className": "text-xs font-semibold text-stone-700" }, t("Voedingswaarden")), /*#__PURE__*/React.createElement("div", { "className": "segl ml-auto" }, segBtn("dish", t("per gerecht")), segBtn("portion", t("per portie")), segBtn("per100", t("per 100 g")))), /*#__PURE__*/React.createElement("div", { "className": "border-t border-stone-100" }, NUTRI_KEYS.map((k) => (
-                      /*#__PURE__*/React.createElement("div", { "key": k, "className": "flex items-center py-1 border-b border-stone-100 text-xs" }, /*#__PURE__*/React.createElement("span", null, t(NUTRI_LABELS[k])), /*#__PURE__*/React.createElement("span", { "className": "ml-auto font-semibold" }, view[k] == null ? "–" : `${String(view[k]).replace(".", ",")}${k === "energyKcal" ? " kcal" : " g"}`))
-                    ))), /*#__PURE__*/React.createElement("div", { "className": "text-[10px] text-stone-400 mt-1" }, t("{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)", { known: dn.knownCount, total: dn.totalCount, knownG: dn.knownGrams, totalG: dn.totalGrams })))
-              );
-            })())
+              )), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Bereiding")), /*#__PURE__*/React.createElement("div", { "className": "text-xs text-stone-600" }, r.bereiding || "—"), NutriBlock({ dn: dishNutrition(r, prodById, settings.householdSize), nutriView, setNutriView }))
         ), isEdit && (
           /*#__PURE__*/React.createElement("div", { "className": "px-3 pb-3 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "mt-3" }, dishImgs[r.id] ? (
                 /*#__PURE__*/React.createElement("span", { "className": "relative inline-block" }, /*#__PURE__*/React.createElement("img", { "src": dishImgs[r.id], "alt": r.name, "style": { width: "96px", height: "96px", borderRadius: "0.75rem", objectFit: "cover", display: "block" } }), /*#__PURE__*/React.createElement("button", { "type": "button", "className": "chip", "title": __t("Foto vervangen"), "onClick": () => pickDishFoto(r.id), "style": { position: "absolute", left: "50%", bottom: "6px", transform: "translateX(-50%)", background: "rgba(255,255,255,.92)" } }, __t("📷 Vervangen")), /*#__PURE__*/React.createElement("button", { "type": "button", "title": __t("Foto verwijderen"), "onClick": () => removeDishFoto(r.id), "style": { position: "absolute", top: "4px", right: "4px", width: "1.25rem", height: "1.25rem", borderRadius: "9999px", border: "none", background: "rgba(0,0,0,.45)", color: "#fff", fontSize: ".6rem", lineHeight: 1 } }, "✕"))
@@ -6072,90 +6179,6 @@ function createRecipesTab(ctx) {
 }
 
 exports.createRecipesTab = createRecipesTab;
-},
-"src/domain/nutrition.js": function (module, exports, require) {
-// Voedingswaarden per gerecht (ADR-040): pure logica — som van ingrediënt-grammen × product.nutrition.per100.
-// Volume-eenheden (el/tl/ml/cl/dl/l) gelden met dichtheid 1 g/ml. Alleen producten met gecachete
-// OFF-waarden (nutrition.per100 via EAN-koppeling, ADR-024) tellen mee; de teller "x van y bekend"
-// maakt de dekking zichtbaar. Bij or-groepen (ADR-037) telt alleen de hoofdregel.
-const __imp0 = require("./catalog.js");
-const { UNIT_FACTOR } = __imp0;
-
-const NUTRI_KEYS = ["energyKcal", "fat", "carbs", "fiber", "protein", "salt"]; // ADR-043: vezels tussen koolhydraten en eiwitten
-const NUTRI_LABELS = { energyKcal: "Energie", fat: "Vet", carbs: "Koolhydraten", fiber: "Vezels", protein: "Eiwitten", salt: "Zout" };
-
-const round2 = (v) => Math.round(v * 100) / 100;
-
-// Grammen van een ingrediënt-rij (amount × UNIT_FACTOR[unit]); null als niet converteerbaar (geen aantal,
-// geen eenheid, of eenheid zonder factor zoals blik/pak/stuks).
-function ingredientGrams(ing, prodById) {
-  if (!ing || typeof ing !== "object") return null;
-  const p = ing.pid && prodById ? prodById[ing.pid] : null;
-  const unit = ing.unit || (p && p.unit) || "";
-  const a = Number(ing.amount);
-  if (!Number.isFinite(a) || a <= 0 || !unit || UNIT_FACTOR[unit] == null) return null;
-  return a * UNIT_FACTOR[unit];
-}
-
-// Totale voedingswaarden van een recept.
-// Retourneert { perDish, perPortion, per100, knownCount, totalCount, knownGrams, totalGrams }.
-// perPortion = perDish / eaters (null bij eaters <= 0); per100 = per 100 g van het bekende gewicht.
-function dishNutrition(recipe, prodById, eaters) {
-  const ings = ((recipe && recipe.ingredients) || []).filter(Boolean);
-  const seenGroups = new Set();
-  const rows = [];
-  for (const ing of ings) {
-    const g = typeof ing === "object" && ing ? ing.orGroup : null;
-    if (g) {
-      if (seenGroups.has(g)) continue;
-      seenGroups.add(g);
-    }
-    rows.push(ing);
-  }
-  const perDish = {};
-  NUTRI_KEYS.forEach((k) => { perDish[k] = 0; });
-  let knownCount = 0;
-  let totalCount = 0;
-  let knownGrams = 0;
-  let totalGrams = 0;
-  for (const ing of rows) {
-    const g = ingredientGrams(ing, prodById);
-    if (g == null) continue;
-    totalCount += 1;
-    totalGrams += g;
-    const p = typeof ing === "object" && ing && ing.pid && prodById ? prodById[ing.pid] : null;
-    const n = p && p.nutrition && p.nutrition.per100 ? p.nutrition.per100 : null;
-    if (!n) continue;
-    knownCount += 1;
-    knownGrams += g;
-    NUTRI_KEYS.forEach((k) => {
-      const v = Number(n[k]);
-      if (Number.isFinite(v)) perDish[k] += (v * g) / 100;
-    });
-  }
-  const perPortion = {};
-  const per100 = {};
-  const e = Number(eaters);
-  NUTRI_KEYS.forEach((k) => {
-    perDish[k] = round2(perDish[k]);
-    perPortion[k] = Number.isFinite(e) && e > 0 ? round2(perDish[k] / e) : null;
-    per100[k] = knownGrams > 0 ? round2((perDish[k] / knownGrams) * 100) : null;
-  });
-  return {
-    perDish,
-    perPortion,
-    per100,
-    knownCount,
-    totalCount,
-    knownGrams: Math.round(knownGrams),
-    totalGrams: Math.round(totalGrams),
-  };
-}
-
-exports.NUTRI_KEYS = NUTRI_KEYS;
-exports.NUTRI_LABELS = NUTRI_LABELS;
-exports.ingredientGrams = ingredientGrams;
-exports.dishNutrition = dishNutrition;
 },
 "src/ui/stockTab.jsx": function (module, exports, require) {
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),

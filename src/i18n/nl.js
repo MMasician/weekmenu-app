@@ -355,6 +355,7 @@ export default {
   "gecachet · offline": "gecachet · offline",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "uit lokale cache · offline beschikbaar · geen nieuwe API-call",
   "Voedingswaarden": "Voedingswaarden",
+  "incl. gekozen of-optie": "incl. gekozen of-optie",
   "per 100 g": "per 100 g",
   "portie {size}": "portie {size}",
   "Energie": "Energie",

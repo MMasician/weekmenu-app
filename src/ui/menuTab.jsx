@@ -1,7 +1,8 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews, makeInfoBtn, TitleBar } from "./components.jsx";
+import { createSharedViews, makeInfoBtn, NutriBlock, TitleBar } from "./components.jsx";
+import { dishNutrition } from "../domain/nutrition.js";
 import { fmtFactor, ingLabel, matchRecipes } from "../domain/catalog.js";
 import { dayShortOf, fmtDay, weeksBetween } from "../domain/dates.js";
 import { dayNames, monthNames, t } from "../i18n/index.js";
@@ -10,7 +11,7 @@ import { CAT_LABEL, CAT_STYLE, TIME_LABEL } from "./labels.js";
 
 export function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, orOpen, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setOrOpen, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, nutriView, openDay, openProdCard, openSuggest, orOpen, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setNutriView, setOpenSuggest, setOrChoice, setOrOpen, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   // ADR-041: long-press (450 ms, <10 px beweging) op een gelockte dag start de drag;
@@ -280,6 +281,12 @@ export function createMenuTab(ctx) {
                   )}
                   <div className="text-xs font-semibold text-stone-700 mb-1">Bereiding</div>
                   <div className="text-xs text-stone-600">{r.bereiding || "—"}</div>
+                  {/* ADR-045: voedingswaarden onder de bereiding; or-groepen gebruiken de gekozen optie
+                      (entry.orChoice), per portie schaalt op het aantal eters van deze dag */}
+                  {(() => {
+                    const dn = dishNutrition(r, prodById, effectiveEaters, entry.orChoice);
+                    return NutriBlock({ dn, nutriView, setNutriView, footerExtra: dn.orChosen > 0 ? t("incl. gekozen of-optie") : null });
+                  })()}
                 </div>
               )}
               {eatersOpen === key && entry && !isCustom && (
