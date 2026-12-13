@@ -1,6 +1,6 @@
 # UX-voorstel: voedingswaarden in het weekmenu-detail (1 scherm, 2 versies)
 
-**Status: TER GOEDKEURING (ronde 1) — nog niet geïmplementeerd.**
+**Status: GOEDGEKEURD (ronde 1, versie A) — geïmplementeerd in PR #116 (ADR-045, tests `tools/test-adr-045.cjs`, cache v47).**
 
 Wens: in het weekmenu, bij een uitgeklapt gelockt gerecht (ingrediënten + bereiding), óók de voedingswaarden tonen — onder de bereiding. Bij or-relaties (ADR-037/044) is dit de énige plek waar de **gekozen** of-optie in de berekening meegenomen kan worden (in de recepten-tab telt ADR-040 alleen de hoofdregel).
 
@@ -12,4 +12,4 @@ Mock-data is generiek (geen household-context, ADR-010); gerenderd op 390×844 i
 - `02-voedingswaarden-weekmenu-versie-A-segmented-per-gerecht.png` — **A** in de "per gerecht"-stand (ter illustratie van de segmented).
 - `03-voedingswaarden-weekmenu-versie-B-compact-per-portie.png` — **B**: compacter — alléén "Voedingswaarden · per portie (n eters)" met 6 rijen + footer, zonder segmented control.
 
-**Open vraag:** A (consistent met recepten-tab, 3 standen) of B (compacter, alleen per portie)?
+**Besluit: versie A** — consistent met de recepten-tab (segmented, 3 standen), met per-portie op dag-eters en de gekozen of-optie in de berekening.

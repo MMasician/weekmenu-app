@@ -432,6 +432,7 @@ export default {
   "gecachet · offline": "zwischengespeichert · offline",
   "uit lokale cache · offline beschikbaar · geen nieuwe API-call": "aus lokalem Cache · offline verfügbar · kein neuer API-Aufruf",
   "Voedingswaarden": "Nährwerte",
+  "incl. gekozen of-optie": "inkl. gewählter ODER-Option",
   "per 100 g": "pro 100 g",
   "portie {size}": "Portion {size}",
   "Energie": "Energie",

@@ -1,10 +1,10 @@
 // Gegenereerd uit de tab-renderfuncties; plain-functie-aanroepen (geen <Component/>),
 // zodat de test-harness de boom kan uitvouwen. Alle hooks zitten in state/store.js.
 import React from "react";
-import { createSharedViews, TitleBar } from "./components.jsx";
+import { createSharedViews, NutriBlock, TitleBar } from "./components.jsx";
 import { ingLabel } from "../domain/catalog.js";
 import { agoLabel, fmtDay } from "../domain/dates.js";
-import { NUTRI_KEYS, NUTRI_LABELS, dishNutrition } from "../domain/nutrition.js";
+import { dishNutrition } from "../domain/nutrition.js";
 import { TIME_CATS } from "../domain/recipes.js";
 import { t } from "../i18n/index.js";
 import { CAT_LABEL, CAT_STYLE, TIME_LABEL, timeLabelCap } from "./labels.js";
@@ -101,36 +101,8 @@ export function createRecipesTab(ctx) {
             </div>
             <div className="text-xs font-semibold text-stone-700 mb-1">Bereiding</div>
             <div className="text-xs text-stone-600">{r.bereiding || "—"}</div>
-            {(() => {
-              // ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft)
-              const dn = dishNutrition(r, prodById, settings.householdSize);
-              if (!dn || dn.knownCount === 0) return null;
-              const view = nutriView === "dish" ? dn.perDish : nutriView === "per100" ? dn.per100 : dn.perPortion;
-              const segBtn = (mode, label) => (
-                <button type="button" className={nutriView === mode ? "on" : ""} style={{ padding: ".25rem .5rem", fontSize: ".65rem" }} onClick={() => setNutriView(mode)}>{label}</button>
-              );
-              return (
-                <div className="mt-3 pt-2 border-t border-stone-100">
-                  <div className="flex items-center mb-1">
-                    <span className="text-xs font-semibold text-stone-700">{t("Voedingswaarden")}</span>
-                    <div className="segl ml-auto">
-                      {segBtn("dish", t("per gerecht"))}
-                      {segBtn("portion", t("per portie"))}
-                      {segBtn("per100", t("per 100 g"))}
-                    </div>
-                  </div>
-                  <div className="border-t border-stone-100">
-                    {NUTRI_KEYS.map((k) => (
-                      <div key={k} className="flex items-center py-1 border-b border-stone-100 text-xs">
-                        <span>{t(NUTRI_LABELS[k])}</span>
-                        <span className="ml-auto font-semibold">{view[k] == null ? "–" : `${String(view[k]).replace(".", ",")}${k === "energyKcal" ? " kcal" : " g"}`}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="text-[10px] text-stone-400 mt-1">{t("{known} van {total} producten · {knownG} van {totalG} g bekend (OFF)", { known: dn.knownCount, total: dn.totalCount, knownG: dn.knownGrams, totalG: dn.totalGrams })}</div>
-                </div>
-              );
-            })()}
+            {/* ADR-040: voedingswaarden per gerecht onder de bereiding (alleen als minstens 1 ingrediënt OFF-waarden heeft) */}
+            {NutriBlock({ dn: dishNutrition(r, prodById, settings.householdSize), nutriView, setNutriView })}
           </div>
         )}
         {isEdit && (
