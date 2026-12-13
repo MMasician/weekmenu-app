@@ -1,6 +1,6 @@
 # UX-voorstel: boodschappen-telling, of-relaties, leesbaarheid & titel (4 wensen, 4 schermen)
 
-**Status: TER GOEDKEURING (ronde 1) — nog niet geïmplementeerd.**
+**Status: ALLE SCHERMEN GOEDGEKEURD (ronde 1) — geïmplementeerd in PR #114 (ADR-044, tests `tools/test-adr-044.cjs` + aanpassingen, cache v46).**
 
 Vier wensen, vertaald naar schermen. Mock-data is generiek (geen household-context, ADR-010); gerenderd op 390×844 in de eigen huisstijl.
 
@@ -29,18 +29,18 @@ Gerecht "Kip teriyaki" met losse chips (rijst, sojasaus, paprika) + of-groep (40
 - `05-ofrelatie-versie-A-gekozen-teruggeklapt.png` — **A, na keuze**: tag klapt terug naar `OF 300 g tofu ▾` in accent-stijl (groene rand/achtergrond) — gekozen én herkenbaar als of-relatie; niet-gekozen opties verborgen; opnieuw klikken opent de keuze opnieuw.
 - `06-ofrelatie-versie-B-gekozen-als-chip.png` — **B, na keuze**: in plaats van de teruggeklapte tag staat het gekozen product als gewone prodchip met OF-markering (`300 g tofu OF`), klik op de chip opent de radio-rijen opnieuw.
 
-**Open vraag:** A (tag klapt terug, OF-chip blijft zichtbaar) of B (gekozen als chip met OF-markering)?
+**GOEDKEURD: versie A** — tag klapt na keuze terug naar `OF <gekozen> ▾` in accent-stijl (05), klik opent de radio-rijen (04).
 
 ## Scherm 3 — Uitgeklapt gerecht scrollbaar (wens 3)
 
 - `07-detail-versie-A-alles-scrollt.png` — **A**: het hele detailblok (metarij + ingrediënten + bereiding) in één scrollcontainer (`max-height` + `overflow-y:auto`, vervaagde onderkant als hint).
 - `08-detail-versie-B-alleen-bereiding-scrollt.png` — **B**: ingrediënten altijd volledig zichtbaar; alleen het bereidingsblok scrollt.
 
-**Open vraag:** A (hele detail scrollt) of B (alleen bereiding scrollt)?
+**GOEDKEURD: versie A** — het hele detailblok scrollt in `.daydetail` (07).
 
 ## Scherm 4 — Titel "Weekmenu & Boodschappen · n eters" weg (wens 4)
 
 - `09-titel-weg-versie-A-alleen-h1-weg.png` — **A**: alleen de `<header>` met `Weekmenu & Boodschappen` + `n eters` uit `src/App.jsx` verwijderen; de tab-titelbalk (`Weekmenu · Week van …` met 📅/ℹ️) blijft zoals hij is.
 - `10-titel-weg-versie-B-ook-titelbalk-weg.png` — **B**: óók de titelbalk van de weekmenu-tab verwijderen; 📅 (kies een datum) en ℹ️ (uitleg) komen als eigen iconen-rij rechtsboven, direct boven de VANDAAG-kaart.
 
-**Open vraag:** A (alleen de h1-kop weg) of B (ook de tab-titelbalk weg, iconen in eigen rij)?
+**GOEDKEURD: versie A** — alleen de h1-app-kop weg; tab-titelbalk blijft (09).

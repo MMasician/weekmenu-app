@@ -44,7 +44,7 @@ module.exports.default = function App() {
   const offViews = createOffSheets(ctx); // #48: Open Food Facts-sheets (koppelen/zoeken + productdetail)
 
   return (
-    /*#__PURE__*/React.createElement("div", { "className": "min-h-screen bg-stone-50 text-stone-800", "data-theme": settings.theme }, /*#__PURE__*/React.createElement("div", { "className": "mx-auto max-w-2xl px-4 pb-16" }, /*#__PURE__*/React.createElement("header", { "className": "pt-6 pb-3 flex items-center justify-between" }, /*#__PURE__*/React.createElement("h1", { "className": "text-2xl font-bold" }, __t("Weekmenu & Boodschappen")), /*#__PURE__*/React.createElement("span", { "className": "text-xs text-stone-400" }, t("{n} eters", { n: settings.householdSize }))), /*#__PURE__*/React.createElement("nav", { "className": "flex gap-1 bg-white rounded-xl p-1 shadow-sm mb-4 sticky top-2 z-10" }, tabs.map((tb) => (
+    /*#__PURE__*/React.createElement("div", { "className": "min-h-screen bg-stone-50 text-stone-800", "data-theme": settings.theme }, /*#__PURE__*/React.createElement("div", { "className": "mx-auto max-w-2xl px-4 pb-16 pt-4" }, /*#__PURE__*/React.createElement("nav", { "className": "flex gap-1 bg-white rounded-xl p-1 shadow-sm mb-4 sticky top-2 z-10" }, tabs.map((tb) => (
             /*#__PURE__*/React.createElement("button", { "key": tb.key, "onClick": () => goTab(tb.key), "title": tb.label, "aria-label": tb.label, "className": `tabbtn ${tab === tb.key ? "bg-stone-800 text-white" : "text-stone-500 hover:bg-stone-100"}` }, /*#__PURE__*/React.createElement("span", { "className": "tabicon" }, String(tb.icon).indexOf("<svg") === 0 ? /*#__PURE__*/React.createElement("span", { "dangerouslySetInnerHTML": { __html: tb.icon } }) : tb.icon), tab === tb.key && /*#__PURE__*/React.createElement("span", { "className": "tablabel" }, tb.label), tb.key === "shopping" && totalItems > 0 && (
                 /*#__PURE__*/React.createElement("span", { "className": "tabbadge", "title": t("{done} van {total} afgevinkt", { done: doneItems, total: totalItems }) }, `${doneItems}/${totalItems}`)
               ))
@@ -128,6 +128,7 @@ function useAppStore() {
   const [shopDone, setShopDone] = useState(false); // "Verwerk update" geklikt -> melding tonen (#34/#82)
   const [openRecipe, setOpenRecipe] = useState(null); // recept met open readonly-detail (ADR-018)
   const [editRecipe, setEditRecipe] = useState(null); // recept-id in bewerkmodus via ✏️ (ADR-018)
+  const [orOpen, setOrOpen] = useState({}); // ADR-044: uitgeklapte of-groepen in het weekmenu, vluchtig per "<datum>:<orGroup>"
   // weekmenu-tab v2 (ADR-012): datum-sheet, regels-sheet, eters per dag, getypte invoer
   const [dateSheetOpen, setDateSheetOpen] = useState(false);
   const [rulesSheetOpen, setRulesSheetOpen] = useState(false);
@@ -1742,13 +1743,14 @@ function useAppStore() {
   }
 
   // Boodschappenlijst van vandaag (ADR-016): scope = vandaag t/m vandaag+(n-1) dagen, begrensd door
-  // het aantal aaneengesloten gelockte dagen vanaf vandaag (max 7). n en de supermarktkeuze zijn vluchtig.
+  // het aantal aaneengesloten gelockte dagen vanaf vandaag (max 7; ADR-044: gelockte vrije tekst telt ook mee).
+  // n en de supermarktkeuze zijn vluchtig.
   const scopeKeys = useMemo(() => Array.from({ length: 7 }, (_, i) => dateKey(addDays(new Date(), i))), []);
   const maxShopDays = useMemo(() => {
     let n = 0;
     for (const k of scopeKeys) {
       const e = menuByDate[k];
-      if (e && e.locked && e.id) n++;
+      if (e && e.locked) n++;
       else break;
     }
     return n;
@@ -2127,7 +2129,7 @@ function useAppStore() {
 
 
   return {
-    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addSubLocation, addSubRow, addRecipe, cancelDayDrag, cancelStockDrag, cleanNutriValues, deleteSubLocation, endDayDrag, endStockDrag, manualEanSave, manualNutri, menuDrag, moveStockItem, newSubName, saveManualNutri, setAddSubRow, setDayDragOver, setManualNutri, setNewSubName, setStockDrag, startDayDrag, startStockDrag, stockDrag, swapDays, updateStockDrag, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, nutriView, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setNutriView, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
+    activeIngSuggest, activeMenuIds, activeSuggest, addCat, addExtraRowFn, addLocOpen, addLocation, addNewTag, addProdRow, addProdTag, addProductRow, addSubLocation, addSubRow, addRecipe, cancelDayDrag, cancelStockDrag, cleanNutriValues, deleteSubLocation, endDayDrag, endStockDrag, manualEanSave, manualNutri, menuDrag, moveStockItem, newSubName, saveManualNutri, setAddSubRow, setDayDragOver, setManualNutri, setNewSubName, setStockDrag, startDayDrag, startStockDrag, stockDrag, swapDays, updateStockDrag, addRecipeTag, addRecipeToWeek, addOrRow, addNewOrRow, addSheetOpen, addSplitPart, addTagRule, allProductTags, allRuleTags, allTags, anyScaled, applyDeviation, applyImportReview, blockedByRules, buildShareName, bumpDeleted, bumpHave, bumpWant, byId, byLastEaten, calAnchor, calWeeks, catFilters, catMap, catOf, catOpen, catRank, catalog0, catsOpen, checked, checkedAt, chooseKanjer, clearMergeSelect, clearRecipeFilters, commitDay, commitIngAmount, commitNewIngAmount, curWeekEnd, curWeekKeys, curWeekLabel, curWeekStart, dateSheetOpen, daySheetRecipe, dayTimetagMarks, days, deelChips, deelRapportLines, delenOpen, deleteLocation, deleteProduct, deleteProductCatalog, deleteRecipe, deleted, devPick, devTab, deviationKey, dishImgs, doMerge, doSplit, done, doneItems, drafts, eatersOpen, editLoc, editRecipe, ensureDishFoto, ensureProdFoto, ensureProduct, exportRecipes, exportShare, extraItems, extraSuggest, filterSheetOpen, filteredProducts, filteredRecipes, fishDays, fotoFor, generateMenu, goTab, hasRecipeFilters, haveOfProd, importRecipes, importReview, importShareFile, ingDrafts, ingFilter, ingQ, ingSuggest, infoOpen, instantProducts, lastEaten, listRows, marketChip, marketOf, markets, maxShopDays, mealOk, mealStatus, mealWarn, menuByDate, mergeAffected, mergeGroup, mergeKanjerId, mergePickMode, mergeSelect, mergeTagDrafts, moveCat, newCat, newExtra, newLocName, newProdRow, newRecipe, nutriView, offDetailFor, offDraft, offLinkFor, offLookup, offPick, offRefresh, offScan, offScanning, offSearch, offSearchMore, offUnlink, offRemoveVariant, offPromoteVariant, prodImgOf, onDishFotoFile, openDay, openLocs, openOffDetail, openOffLink, openProd, openProdCard, openSplit, openRecipe, openSuggest, orOpen, otherDays, pickDishFoto, pnRecipesToMain, pnToast, pq, prepareImport, processChecked, prodById, prodByKey, prodEdit, prodImgs, prodOfLabel, prodQuery, prodRowSuggest, products, productsOf, recipeInfoOpen, recipeQuery, recipeSort, recipes, removeCat, removeDishFoto, removeProdTag, removeRecipeTag, removeTagRule, resetRecipes, resolveIng, resolveNewIng, reviewImport, removeSplitPart, rowVisible, rq, ruleDraft, rulesSheetOpen, safeExternalUrl, saveProductEdit, scaledFactors, scopeKeys, secOpen, selectIngProduct, selectNewIngProduct, selectRecipe, setActiveIngSuggest, setActiveSuggest, setAddLocOpen, setAddProdRow, setAddSheetOpen, setCatFilters, setCatOpen, setCatsOpen, setChecked, setCheckedAtRaw, setCheckedRaw, setDateSheetOpen, setDay, setDaySheetRecipe, setDeelChips, setDelenOpen, setDeletedRaw, setDevPick, setDevTab, setDeviationKey, setDishImgs, setDone, setDoneRaw, setDrafts, setEaters, setEatersOpen, setEditLoc, setEditRecipe, setExtraItems, setExtraItemsRaw, setExtraSuggest, setFilterSheetOpen, setFotoFor, setImportReview, setIngAmount, setIngDrafts, setIngFilter, setIngSuggest, setIngTags, setIngUnit, setInfoOpen, setMenuByDate, setMenuByDateRaw, setMergeGroup, setMergeKanjerId, setMergePickMode, setMergeTagDraft, setNewCat, setNewExtra, setNewIngAmount, setNewIngUnit, setNewLocName, setNewProdRow, setNewRecipe, setNutriView, setOffDetailFor, setOffDraft, setOffLinkFor, setOffScanning, setOpenDay, setOpenLocs, setOpenProd, setOpenRecipe, setOpenSuggest, setOrChoice, setOrOpen, setPnToast, setProdEdit, setProdQuery, setProdRowSuggest, setProducts, setProductsRaw, setRecipeInfoOpen, setRecipeQuery, setRecipeSort, setRecipes, setRecipesRaw, setRuleDraft, setRulesSheetOpen, setSecOpen, setSettings, setSettingsRaw, setShareToast, setShopDays, setShopDone, setShopInfoOpen, setShopMarkets, setSortMenuOpen, setSplitFor, setSplitPart, setSplitRelation, setStock, setStockInfoOpen, setStockLocations, setStockLocationsRaw, setStockRaw, setTab, setTagDraft, setTagFilters, setTagRuleDays, setTimeFilter, setUiMenu, setUndoStack, setWeekOffset, setWeekToast, settings, shareToast, shopCats, shopDays, shopDaysEff, shopDone, shopInfoOpen, shopMarkets, shopMarketsEff, shoppingRows, showFlatList, sortLast, sortMenuOpen, sortRowsByCat, splitFor, splitParts, splitRelation, startMerge, stock, stockInfoOpen, stockLocations, stockShort, stored, tab, tagCounts, tagDraft, tagFilters, timeFilter, todayDayIdx, todayKey, todayLabel, toggleLoc, toggleMergeSelect, toggleSec, toggleTagFilter, topTags, totalItems, ttCtx, uiMenu, undoMerge, undoStack, unfilteredCount, updateMarket, updateRecipe, updateSettings, updateTakeawayLink, usageCount, vegaCount, visibleRows, weekEnd, weekEntries, weekKeys, weekLabel, weekOffset, weekStart, weekToast
   };
 }
 
@@ -3285,7 +3287,8 @@ module.exports.default = {
   "of …": "of …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)",
-  "Of-groep: kies 1 van deze producten": "Of-groep: kies 1 van deze producten",
+  "Of-groep: klik om 1 van deze te kiezen": "Of-groep: klik om 1 van deze te kiezen",
+  "Gekozen — klik om opnieuw te kiezen": "Gekozen — klik om opnieuw te kiezen",
   "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)",
   "kies 1 van deze — klik een regel voor een definitieve keuze": "kies 1 van deze — klik een regel voor een definitieve keuze",
   "Kies dit product voor deze dag": "Kies dit product voor deze dag",
@@ -3819,7 +3822,8 @@ module.exports.default = {
   "of …": "or …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "OR alternative(s) — e.g. rice (with bulgur), or 'rice, couscous' for multiple",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Add OR alternative — becomes 1 tag with all options (e.g. bulgur or rice)",
-  "Of-groep: kies 1 van deze producten": "OR group: choose 1 of these products",
+  "Of-groep: klik om 1 van deze te kiezen": "OR group: click to choose 1 of these",
+  "Gekozen — klik om opnieuw te kiezen": "Chosen — click to choose again",
   "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Add OR alternative as an extra product row (own amount/unit)",
   "kies 1 van deze — klik een regel voor een definitieve keuze": "choose 1 of these — click a row for a final choice",
   "Kies dit product voor deze dag": "Choose this product for this day",
@@ -4354,6 +4358,8 @@ module.exports.default = {
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "Alternative(s) OU — p. ex. riz (avec le boulgour), ou 'riz, couscous' pour plusieurs",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "Ajouter une alternative OU — devient 1 étiquette avec toutes les options (p. ex. boulgour ou riz)",
   "Of-groep: kies 1 van deze producten": "Groupe OU : choisissez 1 de ces produits",
+  "Of-groep: klik om 1 van deze te kiezen": "Groupe OU : cliquez pour choisir 1 de ces produits",
+  "Gekozen — klik om opnieuw te kiezen": "Choisi — cliquez pour choisir à nouveau",
   "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "Ajouter une alternative OU comme ligne produit distincte (quantité/unité propres)",
   "kies 1 van deze — klik een regel voor een definitieve keuze": "choisissez 1 de ces produits — cliquez sur une ligne pour un choix définitif",
   "Kies dit product voor deze dag": "Choisir ce produit pour ce jour",
@@ -4887,7 +4893,8 @@ module.exports.default = {
   "of …": "oder …",
   "Of-alternatief(pen) — bijv. rijst (bij bulgur), of 'rijst, couscous' voor meerdere": "ODER-Alternative(n) — z. B. Reis (zu Bulgur), oder 'Reis, Couscous' für mehrere",
   "Of-alternatief toevoegen — wordt 1 tag met alle opties (bijv. bulgur of rijst)": "ODER-Alternative hinzufügen — wird 1 Tag mit allen Optionen (z. B. Bulgur oder Reis)",
-  "Of-groep: kies 1 van deze producten": "ODER-Gruppe: wählen Sie 1 dieser Produkte",
+  "Of-groep: klik om 1 van deze te kiezen": "ODER-Gruppe: klicken, um 1 davon zu wählen",
+  "Gekozen — klik om opnieuw te kiezen": "Gewählt — klicken, um erneut zu wählen",
   "Of-alternatief toevoegen als extra productregel (eigen aantal/eenheid)": "ODER-Alternative als eigene Produktzeile hinzufügen (eigene Menge/Einheit)",
   "kies 1 van deze — klik een regel voor een definitieve keuze": "wählen Sie 1 davon — klicken Sie auf eine Zeile für eine endgültige Wahl",
   "Kies dit product voor deze dag": "Dieses Produkt für diesen Tag wählen",
@@ -5623,7 +5630,7 @@ const { CAT_LABEL, CAT_STYLE, TIME_LABEL } = __imp5;
 
 function createMenuTab(ctx) {
   const { renderProductCard } = createSharedViews(ctx);
-  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
+  const { activeSuggest, addTagRule, allRuleTags, applyDeviation, byId, calAnchor, calWeeks, cancelDayDrag, commitDay, dayTimetagMarks, days, devPick, devTab, deviationKey, dishImgs, drafts, endDayDrag, infoOpen, menuDrag, pickDishFoto, eatersOpen, ensureDishFoto, fishDays, generateMenu, haveOfProd, instantProducts, mealStatus, menuByDate, openDay, openProdCard, openSuggest, orOpen, otherDays, prodById, recipes, removeTagRule, ruleDraft, safeExternalUrl, selectRecipe, setActiveSuggest, setDateSheetOpen, setDay, setDayDragOver, setDevPick, setDevTab, setDeviationKey, setDrafts, setEaters, setEatersOpen, setInfoOpen, setOpenDay, setOpenSuggest, setOrChoice, setOrOpen, setRuleDraft, setRulesSheetOpen, setTab, setTagRuleDays, setWeekOffset, startDayDrag, settings, todayKey, todayLabel, updateSettings, vegaCount, weekEntries, weekKeys, weekLabel, weekOffset } = ctx;
   const infoBtn = makeInfoBtn(infoOpen, setInfoOpen);
 
   // ADR-041: long-press (450 ms, <10 px beweging) op een gelockte dag start de drag;
@@ -5716,11 +5723,13 @@ function createMenuTab(ctx) {
                   } }, "👥", eatersOverride != null && /*#__PURE__*/React.createElement("span", { "className": "ebadge" }, eatersOverride)), isToday && (
                   /*#__PURE__*/React.createElement("button", { "className": "shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center bg-stone-100 text-stone-500", "title": __t("Afwijking van het weekplan (geen/weinig energie vandaag)"), "onClick": () => { setDeviationKey(key); setDevTab("instant"); setDevPick({}); } }, "🪫")
                 ), /*#__PURE__*/React.createElement("button", { "title": entry && entry.locked ? t("Ontgrendelen") : t("Vergrendelen"), "onClick": () => entry && setDay(i, { ...entry, locked: !entry.locked }), "className": `shrink-0 w-8 h-8 rounded-lg text-sm flex items-center justify-center ${entry && entry.locked ? "bg-amber-100 text-amber-700" : "bg-stone-100 text-stone-400"}` }, entry && entry.locked ? "🔒" : "🔓")), openDay === key && entry && entry.locked && r && (
-                /*#__PURE__*/React.createElement("div", { "className": "mt-2 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "metarow mb-2" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((tg) => (
+                /*#__PURE__*/React.createElement("div", { "className": "daydetail mt-2 pt-2 border-t border-stone-100" }, /*#__PURE__*/React.createElement("div", { "className": "metarow mb-2" }, /*#__PURE__*/React.createElement("span", { "className": `text-[10px] px-1.5 rounded ${CAT_STYLE[r.cat]}` }, CAT_LABEL[r.cat]), /*#__PURE__*/React.createElement("span", { "className": `tb tb-${r.timeCat || "normaal"}` }, TIME_LABEL[r.timeCat || "normaal"]), (r.tags || []).map((tg) => (
                       /*#__PURE__*/React.createElement("span", { "key": tg, "className": "tag" }, tg)
                     ))), /*#__PURE__*/React.createElement("div", { "className": "text-xs font-semibold text-stone-700 mb-1" }, __t("Ingrediënten")), (() => {
-                    // ADR-037: or-groep als klikbaar blok met radio per optie (definitieve keuze voor deze dag);
-                    // losse ingrediënten als prodchip
+                    // ADR-037 + ADR-044: or-groep als ingeklapte OF-tag (zoals in de recepten-tab);
+                    // klik op de tag klapt de radio-keuze open; na een keuze klapt de tag terug
+                    // met alleen het gekozen ingrediënt (accent-stijl, nog herkenbaar als OF);
+                    // opnieuw klikken op de tag opent de keuze weer. Losse ingrediënten als prodchip.
                     const ings = (r.ingredients || []).filter(Boolean);
                     const groups = {};
                     ings.forEach((ing, ii) => {
@@ -5736,15 +5745,28 @@ function createMenuTab(ctx) {
                                 /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "prodchip", "onClick": () => p && openProdCard("menu-" + key, p.id) }, ingLabel(ing, prodById))
                               );
                             }))
-                        ), Object.keys(groups).map((g) => (
-                          /*#__PURE__*/React.createElement("div", { "key": g, "className": "orblock orpick" }, /*#__PURE__*/React.createElement("div", { "className": "orhead" }, /*#__PURE__*/React.createElement("span", { "className": "ofchip" }, __t("OF")), t("kies 1 van deze — klik een regel voor een definitieve keuze")), groups[g].map((ii) => {
-                              const ing = ings[ii];
-                              const sel = !!(entry.orChoice && entry.orChoice[g] === ii);
-                              return (
-                                /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "orow" + (sel ? " on" : ""), "title": t("Kies dit product voor deze dag"), "onClick": () => setOrChoice(key, g, sel ? null : ii) }, /*#__PURE__*/React.createElement("span", { "className": "radio" + (sel ? " on" : "") }), /*#__PURE__*/React.createElement("span", { "className": "grow2" }, ingLabel(ing, prodById)))
-                              );
-                            }))
-                        )))
+                        ), Object.keys(groups).map((g) => {
+                          const oKey = key + ":" + g;
+                          const open = !!orOpen[oKey];
+                          const chosenIdx = entry.orChoice && entry.orChoice[g] != null ? entry.orChoice[g] : null;
+                          if (!open) {
+                            const sum = chosenIdx != null
+                              ? ingLabel(ings[chosenIdx], prodById)
+                              : groups[g].map((ii) => ingLabel(ings[ii], prodById)).join(" · ");
+                            return (
+                              /*#__PURE__*/React.createElement("div", { "key": g, "className": "flex flex-wrap gap-1 mb-1 items-center" }, /*#__PURE__*/React.createElement("button", { "type": "button", "className": "ortag" + (chosenIdx != null ? " chosen" : ""), "title": chosenIdx != null ? t("Gekozen — klik om opnieuw te kiezen") : t("Of-groep: klik om 1 van deze te kiezen"), "onClick": () => setOrOpen((o) => ({ ...o, [oKey]: true })) }, /*#__PURE__*/React.createElement("span", { "className": "ofchip" }, __t("OF")), /*#__PURE__*/React.createElement("span", { "className": "sum" }, sum), /*#__PURE__*/React.createElement("span", { "style": { fontSize: "9px", color: "var(--stone-400)" } }, "▾")))
+                            );
+                          }
+                          return (
+                            /*#__PURE__*/React.createElement("div", { "key": g, "className": "orblock orpick" }, /*#__PURE__*/React.createElement("div", { "className": "orhead" }, /*#__PURE__*/React.createElement("span", { "className": "ofchip" }, __t("OF")), t("kies 1 van deze — klik een regel voor een definitieve keuze")), groups[g].map((ii) => {
+                                const ing = ings[ii];
+                                const sel = !!(entry.orChoice && entry.orChoice[g] === ii);
+                                return (
+                                  /*#__PURE__*/React.createElement("button", { "key": ii, "type": "button", "className": "orow" + (sel ? " on" : ""), "title": t("Kies dit product voor deze dag"), "onClick": () => { setOrChoice(key, g, sel ? null : ii); setOrOpen((o) => ({ ...o, [oKey]: false })); } }, /*#__PURE__*/React.createElement("span", { "className": "radio" + (sel ? " on" : "") }), /*#__PURE__*/React.createElement("span", { "className": "grow2" }, ingLabel(ing, prodById)))
+                                );
+                              }))
+                          );
+                        }))
                     );
                   })(), renderProductCard("menu-" + key), dishImgs[entry.id] ? (
                     /*#__PURE__*/React.createElement("img", { "src": dishImgs[entry.id], "alt": r.name, "className": "mb-2", "style": { width: "100%", maxHeight: "140px", objectFit: "cover", borderRadius: "0.75rem" } })

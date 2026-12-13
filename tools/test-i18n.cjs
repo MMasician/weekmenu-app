@@ -38,7 +38,7 @@ function make(seed) {
   const t = make({});
   check("default: tablabels Nederlands", ["Weekmenu", "Recepten", "Voorraad", "Boodschappen", "Instellingen"].every((l) => t.findTab(l)));
   check("default: knop 'Genereer weekmenu'", t.html().indexOf("Genereer weekmenu") !== -1);
-  check("default: header 'Weekmenu & Boodschappen'", t.html().indexOf("Weekmenu & Boodschappen") !== -1);
+  check("ADR-044: geen app-header 'Weekmenu & Boodschappen' meer", t.html().indexOf("Weekmenu &amp; Boodschappen") === -1 && t.html().indexOf("Weekmenu & Boodschappen") === -1);
 }
 
 // ---------- 2. settings.language = "en" -> Engelse GUI ----------
@@ -47,7 +47,7 @@ function make(seed) {
   check("en: tablabels Engels", ["Week menu", "Recipes", "Stock", "Shopping", "Settings"].every((l) => t.findTab(l)));
   check("en: geen Nederlandse tablabels meer", !t.findTab("Weekmenu") && !t.findTab("Instellingen"));
   check("en: knop 'Generate week menu'", t.html().indexOf("Generate week menu") !== -1);
-  check("en: header 'Week menu & Shopping'", t.html().indexOf("Week menu & Shopping") !== -1);
+  check("en: geen app-header 'Week menu & Shopping' meer (ADR-044)", t.html().indexOf("Week menu & Shopping") === -1);
   check("en: dagnaam afgekort in het Engels (zaterdag -> Sa, ADR-038)", t.html().indexOf("\"Sa\"") !== -1);
   // boodschappen-tab in het Engels
   const t2 = make({ settings: { language: "en" }, menuByDate: {} });
